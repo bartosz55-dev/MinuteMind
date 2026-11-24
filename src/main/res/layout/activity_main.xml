@@ -67,7 +67,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Auto"
+                    android:text="4 Hydrogen"
                     android:textColor="@color/white"
                     android:textSize="10sp"
                     android:textStyle="bold"
@@ -79,7 +79,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="3dp"
-                    android:text="• Średnie"
+                    android:text="• Niskie"
                     android:textColor="#8E92BC"
                     android:textSize="9sp"
                     android:singleLine="true" />

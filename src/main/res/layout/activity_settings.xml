@@ -135,44 +135,6 @@
             android:id="@+id/btnThinkingLow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_unselected"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="8dp"
-            android:layout_marginBottom="6dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Niskie"
-                    android:textColor="@color/white"
-                    android:textSize="11sp" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="1024 tok. (szybkie)"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/tvThinkingLowCheck"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Thinking Medium -->
-        <LinearLayout
-            android:id="@+id/btnThinkingMedium"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:background="@drawable/bg_chip_selected"
             android:orientation="horizontal"
             android:gravity="center_vertical"
@@ -186,10 +148,48 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Średnie (Zalecane)"
+                    android:text="Niskie (Zalecane)"
                     android:textColor="@color/white"
                     android:textSize="11sp"
                     android:textStyle="bold" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1024 tok. (szybkie)"
+                    android:textColor="#8E92BC"
+                    android:textSize="9sp" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/tvThinkingLowCheck"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="✓"
+                android:textColor="#4E88FF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Thinking Medium -->
+        <LinearLayout
+            android:id="@+id/btnThinkingMedium"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_chip_unselected"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:padding="8dp"
+            android:layout_marginBottom="6dp">
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Średnie"
+                    android:textColor="@color/white"
+                    android:textSize="11sp" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -201,7 +201,7 @@
                 android:id="@+id/tvThinkingMediumCheck"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="✓"
+                android:text=""
                 android:textColor="#4E88FF"
                 android:textSize="12sp"
                 android:textStyle="bold" />

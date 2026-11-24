@@ -21,6 +21,7 @@ public class ModelConfig {
     private static final String KEY_AUTO_UPDATE = "auto_update_models";
     private static final String KEY_LATEST_DISCOVERED = "latest_discovered_model";
     private static final String KEY_DISCOVERED_MODELS = "discovered_models_json";
+    private static final String KEY_DEFAULT_APPLIED_V2 = "default_hydrogen_low_applied";
 
     public static final String MODEL_AUTO = "auto";
 
@@ -145,26 +146,37 @@ public class ModelConfig {
         return modelId != null && modelId.toLowerCase(Locale.ROOT).startsWith("gemma-");
     }
 
-    public static String getSelectedModel(Context context) {
-        if (context == null) return MODEL_AUTO;
+    private static SharedPreferences getPrefs(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        String saved = prefs.getString(KEY_SELECTED_MODEL, MODEL_AUTO);
+        if (!prefs.getBoolean(KEY_DEFAULT_APPLIED_V2, false)) {
+            prefs.edit()
+                    .putString(KEY_SELECTED_MODEL, MODEL_GEMINI_4_HYDROGEN)
+                    .putInt(KEY_THINKING_BUDGET, THINKING_LOW)
+                    .putBoolean(KEY_DEFAULT_APPLIED_V2, true)
+                    .apply();
+        }
+        return prefs;
+    }
+
+    public static String getSelectedModel(Context context) {
+        if (context == null) return MODEL_GEMINI_4_HYDROGEN;
+        SharedPreferences prefs = getPrefs(context);
+        String saved = prefs.getString(KEY_SELECTED_MODEL, MODEL_GEMINI_4_HYDROGEN);
         if (!MODEL_AUTO.equals(saved) && isDeprecatedOrNonChat(saved)) {
-            prefs.edit().putString(KEY_SELECTED_MODEL, MODEL_AUTO).apply();
-            return MODEL_AUTO;
+            prefs.edit().putString(KEY_SELECTED_MODEL, MODEL_GEMINI_4_HYDROGEN).apply();
+            return MODEL_GEMINI_4_HYDROGEN;
         }
         return saved;
     }
 
     public static void setSelectedModel(Context context, String model) {
         if (context == null) return;
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        prefs.edit().putString(KEY_SELECTED_MODEL, model).apply();
+        getPrefs(context).edit().putString(KEY_SELECTED_MODEL, model).apply();
     }
 
     public static String getLatestDiscoveredModel(Context context) {
         if (context == null) return MODEL_GEMINI_4_HYDROGEN;
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = getPrefs(context);
         String saved = prefs.getString(KEY_LATEST_DISCOVERED, MODEL_GEMINI_4_HYDROGEN);
         if (isDeprecatedOrNonChat(saved) || isPaidOnlyPreset(saved)) {
             prefs.edit().putString(KEY_LATEST_DISCOVERED, MODEL_GEMINI_4_HYDROGEN).apply();
@@ -175,20 +187,17 @@ public class ModelConfig {
 
     public static void setLatestDiscoveredModel(Context context, String model) {
         if (context == null || isDeprecatedOrNonChat(model)) return;
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        prefs.edit().putString(KEY_LATEST_DISCOVERED, model).apply();
+        getPrefs(context).edit().putString(KEY_LATEST_DISCOVERED, model).apply();
     }
 
     public static boolean isAutoUpdateEnabled(Context context) {
         if (context == null) return true;
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        return prefs.getBoolean(KEY_AUTO_UPDATE, true);
+        return getPrefs(context).getBoolean(KEY_AUTO_UPDATE, true);
     }
 
     public static void setAutoUpdateEnabled(Context context, boolean enabled) {
         if (context == null) return;
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        prefs.edit().putBoolean(KEY_AUTO_UPDATE, enabled).apply();
+        getPrefs(context).edit().putBoolean(KEY_AUTO_UPDATE, enabled).apply();
     }
 
     public static String getEffectiveModel(Context context) {
@@ -200,15 +209,13 @@ public class ModelConfig {
     }
 
     public static int getThinkingBudget(Context context) {
-        if (context == null) return THINKING_MEDIUM;
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        return prefs.getInt(KEY_THINKING_BUDGET, THINKING_MEDIUM);
+        if (context == null) return THINKING_LOW;
+        return getPrefs(context).getInt(KEY_THINKING_BUDGET, THINKING_LOW);
     }
 
     public static void setThinkingBudget(Context context, int budget) {
         if (context == null) return;
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        prefs.edit().putInt(KEY_THINKING_BUDGET, budget).apply();
+        getPrefs(context).edit().putInt(KEY_THINKING_BUDGET, budget).apply();
     }
 
     public static String getThinkingLevelName(Context context) {
