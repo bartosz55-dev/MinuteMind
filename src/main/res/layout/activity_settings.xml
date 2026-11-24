@@ -26,7 +26,7 @@
             android:textStyle="bold"
             android:layout_marginBottom="12dp" />
 
-        <!-- MODEL SECTION -->
+        <!-- MODEL SECTION (populated dynamically from ModelConfig + API discovery) -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -36,202 +36,12 @@
             android:textStyle="bold"
             android:layout_marginBottom="6dp" />
 
-        <!-- Auto Model -->
         <LinearLayout
-            android:id="@+id/btnModelAuto"
+            android:id="@+id/llModelsContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_selected"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="8dp"
-            android:layout_marginBottom="6dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:id="@+id/tvModelAutoTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Auto (Najnowszy Flash)"
-                    android:textColor="@color/white"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Automatycznie: 3.8 Flash"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/tvModelAutoCheck"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="✓"
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Gemini 3.8 Flash -->
-        <LinearLayout
-            android:id="@+id/btnModel38"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_unselected"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="8dp"
-            android:layout_marginBottom="6dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:id="@+id/tvModel38Title"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Gemini 3.8 Flash"
-                    android:textColor="@color/white"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Szybki i zbalansowany"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/tvModel38Check"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Gemini 3.7 Flash -->
-        <LinearLayout
-            android:id="@+id/btnModel37"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_unselected"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="8dp"
-            android:layout_marginBottom="6dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:id="@+id/tvModel37Title"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Gemini 3.7 Flash"
-                    android:textColor="@color/white"
-                    android:textSize="11sp" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Poprzednia generacja"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/tvModel37Check"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Gemini 3.1 Pro Preview -->
-        <LinearLayout
-            android:id="@+id/btnModel31Pro"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_unselected"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="8dp"
-            android:layout_marginBottom="6dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:id="@+id/tvModel31ProTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Gemini 3.1 Pro"
-                    android:textColor="@color/white"
-                    android:textSize="11sp" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Model zaawansowany"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/tvModel31ProCheck"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Gemini 2.0 Flash -->
-        <LinearLayout
-            android:id="@+id/btnModel20"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_unselected"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="8dp"
-            android:layout_marginBottom="14dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:id="@+id/tvModel20Title"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Gemini 2.0 Flash"
-                    android:textColor="@color/white"
-                    android:textSize="11sp" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Wersja podstawowa"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/tvModel20Check"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+            android:orientation="vertical"
+            android:layout_marginBottom="8dp" />
 
         <!-- AUTO-UPDATE TOGGLE -->
         <LinearLayout
@@ -258,7 +68,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Wykrywa wersje 3.9, 4.0"
+                    android:text="Wykrywa nowe modele z API"
                     android:textColor="#8E92BC"
                     android:textSize="9sp" />
             </LinearLayout>

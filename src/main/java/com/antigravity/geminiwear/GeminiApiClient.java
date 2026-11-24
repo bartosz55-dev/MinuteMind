@@ -15,7 +15,6 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -28,11 +27,37 @@ public class GeminiApiClient {
 
     public interface ResponseCallback {
         void onSuccess(String reply);
+        default void onSuccess(String reply, String usedModel, boolean wasFallback) {
+            onSuccess(reply);
+        }
         void onError(String errorMessage);
     }
 
     public interface ModelsDiscoveryCallback {
         void onDiscovered(String newestModel, boolean isNewer);
+    }
+
+    private static class ApiException extends Exception {
+        final int httpCode;
+        final String apiStatus;
+
+        ApiException(int httpCode, String apiStatus, String message) {
+            super(message);
+            this.httpCode = httpCode;
+            this.apiStatus = apiStatus != null ? apiStatus : "";
+        }
+
+        boolean isAuthOrKeyError() {
+            String msg = getMessage() != null ? getMessage().toLowerCase() : "";
+            return httpCode == 401 || httpCode == 403
+                    || (httpCode == 400 && (msg.contains("api key") || msg.contains("api_key")));
+        }
+
+        boolean isThinkingConfigUnsupported() {
+            if (httpCode != 400) return false;
+            String msg = getMessage() != null ? getMessage().toLowerCase() : "";
+            return msg.contains("thinking") || msg.contains("invalid argument");
+        }
     }
 
     public static void askGeminiHistory(final Context context, final String apiKey, final List<ChatMessage> chatHistory, final ResponseCallback callback) {
@@ -45,45 +70,57 @@ public class GeminiApiClient {
             return;
         }
 
-        final String targetModel = ModelConfig.getEffectiveModel(context);
+        final String requestedModel = ModelConfig.getEffectiveModel(context);
         final int thinkingBudget = ModelConfig.getThinkingBudget(context);
+        final List<String> modelsToTry = ModelConfig.getFallbackCandidates(requestedModel);
 
         executor.execute(new Runnable() {
             @Override
             public void run() {
                 String responseText = null;
-                String error = null;
+                String usedModel = null;
+                String primaryError = null;
+                String lastError = null;
 
-                // Build fallback candidate list
-                List<String> modelsToTry = new ArrayList<>();
-                modelsToTry.add(targetModel);
-                if (!modelsToTry.contains(ModelConfig.MODEL_GEMINI_3_8_FLASH)) modelsToTry.add(ModelConfig.MODEL_GEMINI_3_8_FLASH);
-                if (!modelsToTry.contains(ModelConfig.MODEL_GEMINI_3_7_FLASH)) modelsToTry.add(ModelConfig.MODEL_GEMINI_3_7_FLASH);
-                if (!modelsToTry.contains(ModelConfig.MODEL_GEMINI_3_6_FLASH)) modelsToTry.add(ModelConfig.MODEL_GEMINI_3_6_FLASH);
-                if (!modelsToTry.contains(ModelConfig.MODEL_GEMINI_2_0_FLASH)) modelsToTry.add(ModelConfig.MODEL_GEMINI_2_0_FLASH);
+                for (int idx = 0; idx < modelsToTry.size(); idx++) {
+                    String model = modelsToTry.get(idx);
+                    boolean isPrimary = (idx == 0);
+                    int readTimeoutMs = isPrimary
+                            ? (thinkingBudget >= ModelConfig.THINKING_HIGH ? 32000 : 25000)
+                            : 15000;
 
-                for (String model : modelsToTry) {
                     try {
-                        Log.d(TAG, "Calling Gemini model: " + model + " with thinkingBudget=" + thinkingBudget);
-                        responseText = callModelWithHistory(apiKey, model, chatHistory, thinkingBudget);
+                        Log.d(TAG, "Calling Gemini model: " + model + " (budget=" + thinkingBudget + ")");
+                        responseText = callWithThinkingFallback(apiKey, model, chatHistory, thinkingBudget, readTimeoutMs);
                         if (responseText != null && !responseText.isEmpty()) {
-                            error = null;
+                            usedModel = model;
                             break;
+                        }
+                    } catch (ApiException ae) {
+                        Log.w(TAG, "Model " + model + " API error (" + ae.httpCode + "): " + ae.getMessage());
+                        if (isPrimary) primaryError = ae.getMessage();
+                        lastError = ae.getMessage();
+                        if (ae.isAuthOrKeyError()) {
+                            break; // Bad key affects all models; fail immediately
                         }
                     } catch (Exception e) {
                         Log.w(TAG, "Model " + model + " failed: " + e.getMessage());
-                        error = e.getMessage();
+                        String msg = e.getMessage() != null ? e.getMessage() : "Błąd sieci / limit czasu";
+                        if (isPrimary) primaryError = msg;
+                        lastError = msg;
                     }
                 }
 
                 final String finalResponse = responseText;
-                final String finalError = error;
+                final String finalUsedModel = usedModel;
+                final boolean wasFallback = (usedModel != null && !usedModel.equals(requestedModel));
+                final String finalError = primaryError != null ? primaryError : lastError;
 
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
                         if (finalResponse != null) {
-                            callback.onSuccess(finalResponse);
+                            callback.onSuccess(finalResponse, finalUsedModel, wasFallback);
                         } else {
                             callback.onError(finalError != null ? finalError : "Błąd połączenia z modelem Gemini.");
                         }
@@ -93,13 +130,12 @@ public class GeminiApiClient {
         });
     }
 
-    // Overload for backward compatibility
     public static void askGeminiHistory(final String apiKey, final List<ChatMessage> chatHistory, final ResponseCallback callback) {
         askGeminiHistory(null, apiKey, chatHistory, callback);
     }
 
     /**
-     * Checks Google API in background for newest available Gemini models and auto-updates if enabled.
+     * Checks Google API in background for available Gemini models and updates cache + Auto target.
      */
     public static void checkForModelUpdates(final Context context, final String apiKey, final ModelsDiscoveryCallback callback) {
         if (apiKey == null || apiKey.trim().isEmpty() || context == null) return;
@@ -108,7 +144,7 @@ public class GeminiApiClient {
             @Override
             public void run() {
                 try {
-                    String urlString = "https://generativelanguage.googleapis.com/v1beta/models?key=" + apiKey;
+                    String urlString = "https://generativelanguage.googleapis.com/v1beta/models?key=" + apiKey.trim() + "&pageSize=100";
                     URL url = new URL(urlString);
                     HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                     conn.setRequestMethod("GET");
@@ -128,7 +164,8 @@ public class GeminiApiClient {
                         JSONObject json = new JSONObject(sb.toString());
                         JSONArray models = json.optJSONArray("models");
                         if (models != null) {
-                            final String newest = ModelConfig.extractNewestFlashModel(models);
+                            ModelConfig.saveDiscoveredModels(context, models);
+                            final String newest = ModelConfig.extractNewestChatModel(models);
                             String current = ModelConfig.getLatestDiscoveredModel(context);
                             final boolean isNewer = !newest.equals(current);
 
@@ -154,14 +191,26 @@ public class GeminiApiClient {
         });
     }
 
-    private static String callModelWithHistory(String apiKey, String modelName, List<ChatMessage> chatHistory, int thinkingBudget) throws Exception {
-        String urlString = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + apiKey;
+    private static String callWithThinkingFallback(String apiKey, String modelName, List<ChatMessage> chatHistory, int thinkingBudget, int readTimeoutMs) throws Exception {
+        try {
+            return callModelWithHistory(apiKey, modelName, chatHistory, thinkingBudget, true, readTimeoutMs);
+        } catch (ApiException ae) {
+            if (ae.isThinkingConfigUnsupported()) {
+                Log.i(TAG, "Retrying " + modelName + " without thinkingConfig due to 400 error");
+                return callModelWithHistory(apiKey, modelName, chatHistory, thinkingBudget, false, readTimeoutMs);
+            }
+            throw ae;
+        }
+    }
+
+    private static String callModelWithHistory(String apiKey, String modelName, List<ChatMessage> chatHistory, int thinkingBudget, boolean includeThinkingConfig, int readTimeoutMs) throws Exception {
+        String urlString = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + apiKey.trim();
         URL url = new URL(urlString);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestMethod("POST");
         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(35000);
+        conn.setConnectTimeout(8000);
+        conn.setReadTimeout(readTimeoutMs);
         conn.setDoOutput(true);
 
         JSONObject payload = new JSONObject();
@@ -178,16 +227,24 @@ public class GeminiApiClient {
         systemInstruction.put("parts", sysParts);
         payload.put("system_instruction", systemInstruction);
 
-        // Contents (Multi-turn conversation history)
-        JSONArray contents = new JSONArray();
+        // Contents (Multi-turn conversation history; send inline image bytes only for latest image to avoid bloat)
         int startIdx = Math.max(0, chatHistory.size() - 10);
+        int latestImageIdx = -1;
+        for (int i = chatHistory.size() - 1; i >= startIdx; i--) {
+            if (chatHistory.get(i).hasImage()) {
+                latestImageIdx = i;
+                break;
+            }
+        }
+
+        JSONArray contents = new JSONArray();
         for (int i = startIdx; i < chatHistory.size(); i++) {
             ChatMessage msg = chatHistory.get(i);
             JSONObject contentObj = new JSONObject();
             contentObj.put("role", msg.isUser() ? "user" : "model");
             JSONArray parts = new JSONArray();
 
-            if (msg.hasImage()) {
+            if (msg.hasImage() && i == latestImageIdx) {
                 JSONObject imgPart = new JSONObject();
                 JSONObject inlineData = new JSONObject();
                 inlineData.put("mime_type", "image/jpeg");
@@ -197,7 +254,10 @@ public class GeminiApiClient {
             }
 
             JSONObject textPart = new JSONObject();
-            textPart.put("text", (msg.getText() != null && !msg.getText().isEmpty()) ? msg.getText() : "Analiza");
+            String msgText = (msg.getText() != null && !msg.getText().isEmpty())
+                    ? msg.getText()
+                    : (msg.hasImage() ? "Przeanalizuj to zdjęcie." : "");
+            textPart.put("text", msgText);
             parts.put(textPart);
 
             contentObj.put("parts", parts);
@@ -205,15 +265,17 @@ public class GeminiApiClient {
         }
         payload.put("contents", contents);
 
-        // Generation Config with thinking budget
+        // Generation Config with per-model compatible thinkingConfig
         JSONObject genConfig = new JSONObject();
         genConfig.put("temperature", 0.7);
-        genConfig.put("maxOutputTokens", 4096);
+        int maxTokens = Math.max(4096, Math.min(24576, thinkingBudget + 4096));
+        genConfig.put("maxOutputTokens", maxTokens);
 
-        if (thinkingBudget >= 0) {
-            JSONObject thinkingConfig = new JSONObject();
-            thinkingConfig.put("thinkingBudget", thinkingBudget);
-            genConfig.put("thinkingConfig", thinkingConfig);
+        if (includeThinkingConfig && !ModelConfig.isGemmaModel(modelName)) {
+            JSONObject thinkingConfig = buildThinkingConfig(modelName, thinkingBudget);
+            if (thinkingConfig != null) {
+                genConfig.put("thinkingConfig", thinkingConfig);
+            }
         }
 
         payload.put("generationConfig", genConfig);
@@ -238,15 +300,21 @@ public class GeminiApiClient {
 
         if (responseCode < 200 || responseCode >= 300) {
             String errBody = sb.toString();
+            String parsedMsg = null;
+            String parsedStatus = "";
             try {
                 JSONObject errJson = new JSONObject(errBody);
                 if (errJson.has("error")) {
                     JSONObject errObj = errJson.getJSONObject("error");
-                    String msg = errObj.optString("message", "Kod błędu: " + responseCode);
-                    throw new Exception("Błąd API (" + responseCode + "): " + msg);
+                    parsedMsg = errObj.optString("message", "Kod błędu: " + responseCode);
+                    parsedStatus = errObj.optString("status", "");
                 }
             } catch (Exception ignored) {}
-            throw new Exception("Błąd serwera (" + responseCode + "): " + errBody);
+
+            if (parsedMsg != null) {
+                throw new ApiException(responseCode, parsedStatus, formatFriendlyError(modelName, responseCode, parsedMsg));
+            }
+            throw new ApiException(responseCode, "", "Błąd serwera (" + responseCode + ") dla " + modelName);
         }
 
         JSONObject respJson = new JSONObject(sb.toString());
@@ -261,6 +329,9 @@ public class GeminiApiClient {
                         StringBuilder replyBuilder = new StringBuilder();
                         for (int p = 0; p < parts.length(); p++) {
                             JSONObject part = parts.getJSONObject(p);
+                            if (part.optBoolean("thought", false)) {
+                                continue; // Do not render or speak internal model thoughts
+                            }
                             if (part.has("text")) {
                                 replyBuilder.append(part.getString("text"));
                             }
@@ -274,5 +345,55 @@ public class GeminiApiClient {
         }
 
         return "Gemini nie zwróciło odpowiedzi.";
+    }
+
+    private static JSONObject buildThinkingConfig(String modelName, int thinkingBudget) throws Exception {
+        if (ModelConfig.usesThinkingLevel(modelName)) {
+            if (thinkingBudget <= ModelConfig.THINKING_OFF) {
+                // Gemini 4 rejects MINIMAL; omitting thinkingConfig gives fastest behavior cleanly
+                return null;
+            }
+            JSONObject cfg = new JSONObject();
+            if (thinkingBudget <= ModelConfig.THINKING_LOW) {
+                cfg.put("thinkingLevel", "LOW");
+            } else if (thinkingBudget <= ModelConfig.THINKING_MEDIUM) {
+                cfg.put("thinkingLevel", "MEDIUM");
+            } else {
+                cfg.put("thinkingLevel", "HIGH");
+            }
+            return cfg;
+        }
+
+        if (thinkingBudget <= ModelConfig.THINKING_OFF && ModelConfig.rejectsZeroThinkingBudget(modelName)) {
+            // Avoid 400 INVALID_ARGUMENT on flash-lite models when THINKING_OFF is chosen
+            return null;
+        }
+
+        if (thinkingBudget >= 0) {
+            JSONObject cfg = new JSONObject();
+            cfg.put("thinkingBudget", thinkingBudget);
+            return cfg;
+        }
+        return null;
+    }
+
+    private static String formatFriendlyError(String modelName, int code, String rawMsg) {
+        String name = ModelConfig.getModelDisplayName(modelName);
+        if (code == 429) {
+            if (rawMsg.contains("limit: 0")) {
+                return name + ": limit 0 w planie Free Tier (wymaga płatnego klucza API).";
+            }
+            return name + ": przekroczono limit zapytań (429). Spróbuj za chwilę.";
+        }
+        if (code == 503) {
+            return name + ": model chwilowo przeciążony (503).";
+        }
+        if (code == 404) {
+            return name + ": model niedostępny lub wycofany (404).";
+        }
+        if (rawMsg.length() > 160) {
+            rawMsg = rawMsg.substring(0, 160) + "...";
+        }
+        return "Błąd API (" + code + ") [" + name + "]: " + rawMsg;
     }
 }

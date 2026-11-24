@@ -1,10 +1,13 @@
 package com.antigravity.geminiwear;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
@@ -44,6 +47,8 @@ public class ImagePickerActivity extends Activity {
     private TextView tvEmpty;
     private final List<ImageItem> imageList = new ArrayList<>();
 
+    private static final int REQ_MEDIA_PERM = 2001;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -52,6 +57,32 @@ public class ImagePickerActivity extends Activity {
         listView = findViewById(R.id.lvImages);
         tvEmpty = findViewById(R.id.tvEmpty);
 
+        if (hasImagePermission()) {
+            refreshGallery();
+        } else {
+            String perm = (Build.VERSION.SDK_INT >= 33)
+                    ? Manifest.permission.READ_MEDIA_IMAGES
+                    : Manifest.permission.READ_EXTERNAL_STORAGE;
+            requestPermissions(new String[]{perm}, REQ_MEDIA_PERM);
+        }
+    }
+
+    private boolean hasImagePermission() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED;
+        }
+        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_MEDIA_PERM) {
+            refreshGallery();
+        }
+    }
+
+    private void refreshGallery() {
         loadImages();
 
         if (imageList.isEmpty()) {

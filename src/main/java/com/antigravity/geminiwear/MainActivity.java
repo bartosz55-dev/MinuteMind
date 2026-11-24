@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
         GeminiApiClient.checkForModelUpdates(this, apiKey, new GeminiApiClient.ModelsDiscoveryCallback() {
             @Override
             public void onDiscovered(String newestModel, boolean isNewer) {
-                if (isNewer) {
+                if (!isFinishing()) {
                     updateHeaderModelBadge();
                 }
             }
@@ -447,10 +447,15 @@ public class MainActivity extends Activity {
         GeminiApiClient.askGeminiHistory(this, apiKey, chatList, new GeminiApiClient.ResponseCallback() {
             @Override
             public void onSuccess(String reply) {
+                onSuccess(reply, ModelConfig.getEffectiveModel(MainActivity.this), false);
+            }
+
+            @Override
+            public void onSuccess(String reply, String usedModel, boolean wasFallback) {
                 hideThinkingIndicator();
                 ChatMessage modelMsg = new ChatMessage(ChatMessage.ROLE_MODEL, reply);
                 chatList.add(modelMsg);
-                renderModelMessage(reply);
+                renderModelMessage(reply, wasFallback ? usedModel : null);
                 speakAnswer(reply);
                 vibrateHaptic(35);
                 scrollToBottom();
@@ -510,7 +515,7 @@ public class MainActivity extends Activity {
         ViewMotionHelper.animateEntrance(row);
     }
 
-    private void renderModelMessage(final String text) {
+    private void renderModelMessage(final String text, String fallbackModelId) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setGravity(Gravity.START);
@@ -546,6 +551,21 @@ public class MainActivity extends Activity {
         });
 
         row.addView(tv);
+
+        if (fallbackModelId != null && !fallbackModelId.isEmpty()) {
+            TextView tvUsed = new TextView(this);
+            tvUsed.setText("⚡ " + ModelConfig.getModelDisplayName(fallbackModelId));
+            tvUsed.setTextColor(0xFF8E92BC);
+            tvUsed.setTextSize(9);
+            LinearLayout.LayoutParams usedLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            usedLp.setMargins(8, 2, 0, 0);
+            tvUsed.setLayoutParams(usedLp);
+            row.addView(tvUsed);
+        }
+
         llChatMessages.addView(row);
         ViewMotionHelper.animateEntrance(row);
     }
@@ -610,8 +630,12 @@ public class MainActivity extends Activity {
     }
 
     private void speakAnswer(String text) {
-        if (tts != null) {
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "gemini_tts_" + System.currentTimeMillis());
+        if (tts != null && text != null) {
+            String clean = text.replaceAll("\\*\\*|__|`|#{1,6}\\s*", "")
+                    .replaceAll("(?m)^\\s*[\\*-]\\s+", "")
+                    .replaceAll("\\s+", " ")
+                    .trim();
+            tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "gemini_tts_" + System.currentTimeMillis());
         }
     }
 

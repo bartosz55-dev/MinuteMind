@@ -2,6 +2,7 @@ package com.antigravity.geminiwear;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -9,9 +10,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class SettingsActivity extends Activity {
-    private LinearLayout btnModelAuto, btnModel38, btnModel37, btnModel31Pro, btnModel20;
-    private TextView tvModelAutoCheck, tvModel38Check, tvModel37Check, tvModel31ProCheck, tvModel20Check;
+    private LinearLayout llModelsContainer;
+    private final List<ModelChipHolder> modelChipHolders = new ArrayList<>();
 
     private LinearLayout btnThinkingOff, btnThinkingLow, btnThinkingMedium, btnThinkingHigh, btnThinkingExtended;
     private TextView tvThinkingOffCheck, tvThinkingLowCheck, tvThinkingMediumCheck, tvThinkingHighCheck, tvThinkingExtendedCheck;
@@ -27,6 +31,20 @@ public class SettingsActivity extends Activity {
     private int currentThinkingBudget;
     private boolean currentAutoUpdate;
 
+    private static class ModelChipHolder {
+        final String modelId;
+        final LinearLayout container;
+        final TextView titleView;
+        final TextView checkView;
+
+        ModelChipHolder(String modelId, LinearLayout container, TextView titleView, TextView checkView) {
+            this.modelId = modelId;
+            this.container = container;
+            this.titleView = titleView;
+            this.checkView = checkView;
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -37,6 +55,7 @@ public class SettingsActivity extends Activity {
         currentAutoUpdate = ModelConfig.isAutoUpdateEnabled(this);
 
         initViews();
+        populateModelOptions();
         setupTouchFeedback();
         updateUI();
 
@@ -44,8 +63,11 @@ public class SettingsActivity extends Activity {
         GeminiApiClient.checkForModelUpdates(this, ApiKeyStore.getApiKey(this), new GeminiApiClient.ModelsDiscoveryCallback() {
             @Override
             public void onDiscovered(String newestModel, boolean isNewer) {
-                if (isNewer && !isFinishing()) {
-                    Toast.makeText(SettingsActivity.this, "Wykryto nowy model: " + newestModel, Toast.LENGTH_SHORT).show();
+                if (!isFinishing()) {
+                    if (isNewer) {
+                        Toast.makeText(SettingsActivity.this, "Wykryto nowy model: " + ModelConfig.getModelDisplayName(newestModel), Toast.LENGTH_SHORT).show();
+                    }
+                    populateModelOptions();
                     updateUI();
                 }
             }
@@ -53,17 +75,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void initViews() {
-        btnModelAuto = findViewById(R.id.btnModelAuto);
-        btnModel38 = findViewById(R.id.btnModel38);
-        btnModel37 = findViewById(R.id.btnModel37);
-        btnModel31Pro = findViewById(R.id.btnModel31Pro);
-        btnModel20 = findViewById(R.id.btnModel20);
-
-        tvModelAutoCheck = findViewById(R.id.tvModelAutoCheck);
-        tvModel38Check = findViewById(R.id.tvModel38Check);
-        tvModel37Check = findViewById(R.id.tvModel37Check);
-        tvModel31ProCheck = findViewById(R.id.tvModel31ProCheck);
-        tvModel20Check = findViewById(R.id.tvModel20Check);
+        llModelsContainer = findViewById(R.id.llModelsContainer);
 
         btnThinkingOff = findViewById(R.id.btnThinkingOff);
         btnThinkingLow = findViewById(R.id.btnThinkingLow);
@@ -83,13 +95,6 @@ public class SettingsActivity extends Activity {
         etApiKey = findViewById(R.id.etApiKey);
         tvCurrentKeyStatus = findViewById(R.id.tvCurrentKeyStatus);
         btnSave = findViewById(R.id.btnSave);
-
-        // Model selection listeners
-        btnModelAuto.setOnClickListener(v -> selectModel(ModelConfig.MODEL_AUTO));
-        btnModel38.setOnClickListener(v -> selectModel(ModelConfig.MODEL_GEMINI_3_8_FLASH));
-        btnModel37.setOnClickListener(v -> selectModel(ModelConfig.MODEL_GEMINI_3_7_FLASH));
-        btnModel31Pro.setOnClickListener(v -> selectModel(ModelConfig.MODEL_GEMINI_3_1_PRO));
-        btnModel20.setOnClickListener(v -> selectModel(ModelConfig.MODEL_GEMINI_2_0_FLASH));
 
         // Thinking budget listeners
         btnThinkingOff.setOnClickListener(v -> selectThinking(ModelConfig.THINKING_OFF));
@@ -117,13 +122,31 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    private void setupTouchFeedback() {
-        ViewMotionHelper.applyTouchFeedback(btnModelAuto);
-        ViewMotionHelper.applyTouchFeedback(btnModel38);
-        ViewMotionHelper.applyTouchFeedback(btnModel37);
-        ViewMotionHelper.applyTouchFeedback(btnModel31Pro);
-        ViewMotionHelper.applyTouchFeedback(btnModel20);
+    private void populateModelOptions() {
+        llModelsContainer.removeAllViews();
+        modelChipHolders.clear();
 
+        LayoutInflater inflater = LayoutInflater.from(this);
+        List<ModelConfig.ModelOption> options = ModelConfig.getSelectableModels(this);
+
+        for (final ModelConfig.ModelOption opt : options) {
+            LinearLayout chip = (LinearLayout) inflater.inflate(R.layout.item_model_option, llModelsContainer, false);
+            TextView tvTitle = chip.findViewById(R.id.tvModelTitle);
+            TextView tvSubtitle = chip.findViewById(R.id.tvModelSubtitle);
+            TextView tvCheck = chip.findViewById(R.id.tvModelCheck);
+
+            tvTitle.setText(opt.displayName);
+            tvSubtitle.setText(opt.description);
+
+            ViewMotionHelper.applyTouchFeedback(chip);
+            chip.setOnClickListener(v -> selectModel(opt.id));
+
+            llModelsContainer.addView(chip);
+            modelChipHolders.add(new ModelChipHolder(opt.id, chip, tvTitle, tvCheck));
+        }
+    }
+
+    private void setupTouchFeedback() {
         ViewMotionHelper.applyTouchFeedback(btnThinkingOff);
         ViewMotionHelper.applyTouchFeedback(btnThinkingLow);
         ViewMotionHelper.applyTouchFeedback(btnThinkingMedium);
@@ -154,11 +177,11 @@ public class SettingsActivity extends Activity {
     }
 
     private void updateModelUI() {
-        setChipState(btnModelAuto, tvModelAutoCheck, ModelConfig.MODEL_AUTO.equals(currentSelectedModel));
-        setChipState(btnModel38, tvModel38Check, ModelConfig.MODEL_GEMINI_3_8_FLASH.equals(currentSelectedModel));
-        setChipState(btnModel37, tvModel37Check, ModelConfig.MODEL_GEMINI_3_7_FLASH.equals(currentSelectedModel));
-        setChipState(btnModel31Pro, tvModel31ProCheck, ModelConfig.MODEL_GEMINI_3_1_PRO.equals(currentSelectedModel));
-        setChipState(btnModel20, tvModel20Check, ModelConfig.MODEL_GEMINI_2_0_FLASH.equals(currentSelectedModel));
+        for (ModelChipHolder holder : modelChipHolders) {
+            boolean selected = holder.modelId.equals(currentSelectedModel);
+            setChipState(holder.container, holder.checkView, selected);
+            holder.titleView.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        }
     }
 
     private void updateThinkingUI() {
