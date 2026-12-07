@@ -56,33 +56,11 @@ Install JDK 17 or newer, Android SDK platform `android-36.1`, and Build Tools `3
 ./test_api.sh
 ```
 
-### Using the app
+## Using the app
 
-#### Historia i ulubione modele
+* **Models on your phone** opens a local web page for searching the provider’s catalog, adding favorites, and choosing the active model.
+* **Model and routing** lets you set the model and configure OpenRouter routing. A specific endpoint disables fallback routing, for example when you select `cohere/fp8`.
+* **Skills and AGENTS.md** opens the local instruction editor. Add up to 12 Markdown skills and mark the ones to include in AI requests as favorites.
+* **Appearance** lets you switch the theme immediately. The selected theme persists across restarts.
 
-- Ikona zegara w nagłówku otwiera historię. Możesz wznowić rozmowę z bieżącym dostawcą, otworzyć podgląd pozostałych, rozpocząć nową rozmowę lub usunąć jedną rozmowę albo całą historię. Zegarek zapisuje pytania ze zdjęciami i odpowiedzi po zakończonej wymianie.
-- W ustawieniach wybierz **Modele na telefonie** i otwórz stronę z adresu pokazanego na zegarku. Wpisz kod i wybierz **Pobierz listę modeli**, by szukać po nazwie lub ID. Gwiazdka oznacza ulubiony model, a dotknięcie nazwy wybiera model główny.
-- Zaznacz **Ustaw model główny automatycznie po wysłaniu**, aby zegarek od razu zastosował wybór. W pozostałych przypadkach wybierz na zegarku **Zapisz i użyj**. Ulubione modele są przypisane do dostawcy, a w przypadku własnego serwera również do jego adresu.
-
-#### Routing OpenRouter
-
-Wybierz OpenRouter, rozwiń **Model i routing** i dotknij **Routing OpenRouter**. Możesz zostawić routing automatyczny, priorytetowo traktować tempo generowania, czas do pierwszego tokenu albo cenę. Tryb **Konkretny endpoint** pozwala wpisać identyfikator z listy dostawców OpenRouter, np. `cohere/fp8`, i wyłącza przełączanie na inne trasy. Wybierz **Zapisz i użyj**, aby zapisać ustawienia dla OpenRouter. Jawny wybór routingu ma pierwszeństwo przed końcówkami `:nitro` i `:floor`.
-
-#### Skille i instrukcje
-
-Otwórz **Ustawienia → Skille i AGENTS.md** na zegarku. Na telefonie w tej samej sieci Wi-Fi otwórz pokazany adres HTTPS i wpisz kod. Możesz wczytać `AGENTS.md` lub `agent.md`, dodać do 12 plików `SKILL.md` i edytować ich treść. Zaznacz **Ulubiony · używaj automatycznie** przy wybranych skillach i kliknij **Zapisz na zegarku**.
-
-MinuteMind przechowuje treść instrukcji lokalnie. Od kolejnego pytania dołącza instrukcje ogólne i treść ulubionych skilli do żądania wysyłanego bieżącemu dostawcy AI. Obsługiwany jest tekst Markdown. Pliki, skrypty i narzędzia wskazane w jego treści wymagają osobnej obsługi.
-
-#### Poziom myślenia
-
-W ustawieniach dostawcy wybierz **Myślenie**. OpenRouter otrzymuje `reasoning.effort`, OpenAI i własny serwer zgodny z Chat Completions otrzymują `reasoning_effort`, a Claude otrzymuje budżet tokenów lub konfigurację myślenia adaptacyjnego zależnie od modelu. Poziom zapisuje się osobno dla każdego dostawcy po dotknięciu **Zapisz i użyj**. Jeśli model nie akceptuje wybranej wartości, wybierz inny poziom albo **Domyślne**.
-
-#### Wygląd
-
-W ustawieniach przewiń do **Wygląd → Motyw** i wybierz Bursztyn, Lód, Miętę lub Lawendę. Kolor tła, głównych przycisków i wiadomości zmienia się od razu. Wybór zapisuje się na zegarku.
-
-#### Zdjęcia
-
-Ikona zdjęcia w czacie otwiera bibliotekę zegarka. Wybierz miniaturę, obejrzyj zdjęcie w podglądzie, a potem dotknij **Dołącz**. Bibliotekę można przewijać koronką. Na urządzeniach z systemowym wyborem dokumentów przycisk **Pliki** otwiera też zdjęcia spoza biblioteki.
-
+The watch stores your provider keys and chat history locally. Questions, attached photos, and enabled instructions are sent to the configured AI provider when you submit a request.
