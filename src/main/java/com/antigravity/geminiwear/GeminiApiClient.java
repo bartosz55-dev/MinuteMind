@@ -8,30 +8,19 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class GeminiApiClient {
     private static final String TAG = "GeminiApiClient";
+    private static final String MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
     private static final ExecutorService executor = Executors.newSingleThreadExecutor();
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
-
-    public interface ResponseCallback {
-        void onSuccess(String reply);
-        default void onSuccess(String reply, String usedModel, boolean wasFallback) {
-            onSuccess(reply);
-        }
-        void onError(String errorMessage);
-    }
 
     public interface ModelsDiscoveryCallback {
         void onDiscovered(String newestModel, boolean isNewer);
@@ -39,37 +28,30 @@ public class GeminiApiClient {
 
     private static class ApiException extends Exception {
         final int httpCode;
-        final String apiStatus;
+        final String apiMessage;
+        private static final long serialVersionUID = 1L;
 
-        ApiException(int httpCode, String apiStatus, String message) {
+        ApiException(int httpCode, String apiMessage, String message) {
             super(message);
             this.httpCode = httpCode;
-            this.apiStatus = apiStatus != null ? apiStatus : "";
+            this.apiMessage = apiMessage;
         }
 
         boolean isAuthOrKeyError() {
-            String msg = getMessage() != null ? getMessage().toLowerCase() : "";
+            String msg = apiMessage.toLowerCase(java.util.Locale.ROOT);
             return httpCode == 401 || httpCode == 403
                     || (httpCode == 400 && (msg.contains("api key") || msg.contains("api_key")));
         }
 
         boolean isThinkingConfigUnsupported() {
             if (httpCode != 400) return false;
-            String msg = getMessage() != null ? getMessage().toLowerCase() : "";
+            String msg = apiMessage.toLowerCase(java.util.Locale.ROOT);
             return msg.contains("thinking") || msg.contains("invalid argument");
         }
     }
 
-    public static void askGeminiHistory(final Context context, final String apiKey, final List<ChatMessage> chatHistory, final ResponseCallback callback) {
-        if (apiKey == null || apiKey.trim().isEmpty()) {
-            callback.onError("Brak klucza Gemini API.");
-            return;
-        }
-        if (chatHistory == null || chatHistory.isEmpty()) {
-            callback.onError("Pusta historia wiadomości.");
-            return;
-        }
-
+    public static void askGeminiHistory(final Context context, final String apiKey, final List<ChatMessage> chatHistory,
+                                        final InstructionProfile instructions, final ChatApiClient.Callback callback) {
         final String requestedModel = ModelConfig.getEffectiveModel(context);
         final int thinkingBudget = ModelConfig.getThinkingBudget(context);
         final List<String> modelsToTry = ModelConfig.getFallbackCandidates(requestedModel);
@@ -81,6 +63,7 @@ public class GeminiApiClient {
                 String usedModel = null;
                 String primaryError = null;
                 String lastError = null;
+                boolean authenticationError = false;
 
                 for (int idx = 0; idx < modelsToTry.size(); idx++) {
                     String model = modelsToTry.get(idx);
@@ -91,21 +74,22 @@ public class GeminiApiClient {
 
                     try {
                         Log.d(TAG, "Calling Gemini model: " + model + " (budget=" + thinkingBudget + ")");
-                        responseText = callWithThinkingFallback(apiKey, model, chatHistory, thinkingBudget, readTimeoutMs);
+                        responseText = callWithThinkingFallback(apiKey, model, chatHistory, instructions, thinkingBudget, readTimeoutMs);
                         if (responseText != null && !responseText.isEmpty()) {
                             usedModel = model;
                             break;
                         }
                     } catch (ApiException ae) {
-                        Log.w(TAG, "Model " + model + " API error (" + ae.httpCode + "): " + ae.getMessage());
+                        Log.w(TAG, "Model " + model + " API error (" + ae.httpCode + ")");
                         if (isPrimary) primaryError = ae.getMessage();
                         lastError = ae.getMessage();
                         if (ae.isAuthOrKeyError()) {
+                            authenticationError = true;
                             break; // Bad key affects all models; fail immediately
                         }
                     } catch (Exception e) {
-                        Log.w(TAG, "Model " + model + " failed: " + e.getMessage());
-                        String msg = e.getMessage() != null ? e.getMessage() : "Błąd sieci / limit czasu";
+                        Log.w(TAG, "Model " + model + " failed: " + e.getClass().getSimpleName());
+                        String msg = "Google Gemini: błąd sieci lub nieprawidłowa odpowiedź.";
                         if (isPrimary) primaryError = msg;
                         lastError = msg;
                     }
@@ -114,13 +98,16 @@ public class GeminiApiClient {
                 final String finalResponse = responseText;
                 final String finalUsedModel = usedModel;
                 final boolean wasFallback = (usedModel != null && !usedModel.equals(requestedModel));
-                final String finalError = primaryError != null ? primaryError : lastError;
+                final boolean rejectedKey = authenticationError;
+                final String finalError = authenticationError || primaryError == null ? lastError : primaryError;
 
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
                         if (finalResponse != null) {
                             callback.onSuccess(finalResponse, finalUsedModel, wasFallback);
+                        } else if (rejectedKey) {
+                            callback.onAuthenticationError(finalError);
                         } else {
                             callback.onError(finalError != null ? finalError : "Błąd połączenia z modelem Gemini.");
                         }
@@ -128,10 +115,6 @@ public class GeminiApiClient {
                 });
             }
         });
-    }
-
-    public static void askGeminiHistory(final String apiKey, final List<ChatMessage> chatHistory, final ResponseCallback callback) {
-        askGeminiHistory(null, apiKey, chatHistory, callback);
     }
 
     /**
@@ -144,24 +127,11 @@ public class GeminiApiClient {
             @Override
             public void run() {
                 try {
-                    String urlString = "https://generativelanguage.googleapis.com/v1beta/models?key=" + apiKey.trim() + "&pageSize=100";
-                    URL url = new URL(urlString);
-                    HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                    conn.setRequestMethod("GET");
-                    conn.setConnectTimeout(8000);
-                    conn.setReadTimeout(12000);
-
-                    int code = conn.getResponseCode();
-                    if (code >= 200 && code < 300) {
-                        BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
-                        StringBuilder sb = new StringBuilder();
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            sb.append(line);
-                        }
-                        reader.close();
-
-                        JSONObject json = new JSONObject(sb.toString());
+                    ApiHttp.Response response = ApiHttp.request(
+                            URI.create(MODELS_URL + "?pageSize=100").toURL(),
+                            Map.of("x-goog-api-key", apiKey), null, 12000);
+                    if (response.isSuccessful()) {
+                        JSONObject json = new JSONObject(response.body());
                         JSONArray models = json.optJSONArray("models");
                         if (models != null) {
                             ModelConfig.saveDiscoveredModels(context, models);
@@ -185,57 +155,43 @@ public class GeminiApiClient {
                         }
                     }
                 } catch (Exception e) {
-                    Log.w(TAG, "Error checking for model updates: " + e.getMessage());
+                    Log.w(TAG, "Error checking for model updates: " + e.getClass().getSimpleName());
                 }
             }
         });
     }
 
-    private static String callWithThinkingFallback(String apiKey, String modelName, List<ChatMessage> chatHistory, int thinkingBudget, int readTimeoutMs) throws Exception {
+    private static String callWithThinkingFallback(String apiKey, String modelName, List<ChatMessage> chatHistory,
+                                               InstructionProfile instructions, int thinkingBudget, int readTimeoutMs) throws Exception {
         try {
-            return callModelWithHistory(apiKey, modelName, chatHistory, thinkingBudget, true, readTimeoutMs);
+            return callModelWithHistory(apiKey, modelName, chatHistory, instructions, thinkingBudget, true, readTimeoutMs);
         } catch (ApiException ae) {
-            if (ae.isThinkingConfigUnsupported()) {
+            if (!ae.isAuthOrKeyError() && ae.isThinkingConfigUnsupported()) {
                 Log.i(TAG, "Retrying " + modelName + " without thinkingConfig due to 400 error");
-                return callModelWithHistory(apiKey, modelName, chatHistory, thinkingBudget, false, readTimeoutMs);
+                return callModelWithHistory(apiKey, modelName, chatHistory, instructions, thinkingBudget, false, readTimeoutMs);
             }
             throw ae;
         }
     }
 
-    private static String callModelWithHistory(String apiKey, String modelName, List<ChatMessage> chatHistory, int thinkingBudget, boolean includeThinkingConfig, int readTimeoutMs) throws Exception {
-        String urlString = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + apiKey.trim();
-        URL url = new URL(urlString);
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        conn.setRequestMethod("POST");
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        conn.setConnectTimeout(8000);
-        conn.setReadTimeout(readTimeoutMs);
-        conn.setDoOutput(true);
-
+    private static String callModelWithHistory(String apiKey, String modelName, List<ChatMessage> chatHistory,
+                                               InstructionProfile instructions, int thinkingBudget, boolean includeThinkingConfig, int readTimeoutMs) throws Exception {
         JSONObject payload = new JSONObject();
 
         // System Instruction
         JSONObject systemInstruction = new JSONObject();
         JSONArray sysParts = new JSONArray();
         JSONObject sysPartText = new JSONObject();
-        sysPartText.put("text", "Jesteś inteligentnym, pomocnym asystentem Gemini na smartwatchu Xiaomi Watch 2 z Wear OS. " +
+        sysPartText.put("text", instructions.buildPrompt("Jesteś pomocnym asystentem MinuteMind na zegarku z Wear OS. " +
                 "Prowadzisz naturalną rozmowę z użytkownikiem i pamiętasz kontekst. " +
                 "Odpowiadaj po polsku w sposób wyczerpujący, ale zwięzły i naturalny na okrągłym ekranie zegarka. " +
-                "Zawsze dokończ swoją odpowiedź i myśli w całości, nigdy nie ucinaj zdań w połowie.");
+                "Zawsze dokończ swoją odpowiedź i myśli w całości, nigdy nie ucinaj zdań w połowie."));
         sysParts.put(sysPartText);
         systemInstruction.put("parts", sysParts);
         payload.put("system_instruction", systemInstruction);
 
-        // Contents (Multi-turn conversation history; send inline image bytes only for latest image to avoid bloat)
-        int startIdx = Math.max(0, chatHistory.size() - 10);
-        int latestImageIdx = -1;
-        for (int i = chatHistory.size() - 1; i >= startIdx; i--) {
-            if (chatHistory.get(i).hasImage()) {
-                latestImageIdx = i;
-                break;
-            }
-        }
+        int startIdx = ChatMessage.contextStart(chatHistory);
+        int latestImageIdx = ChatMessage.latestImageIndex(chatHistory, startIdx);
 
         JSONArray contents = new JSONArray();
         for (int i = startIdx; i < chatHistory.size(); i++) {
@@ -254,10 +210,7 @@ public class GeminiApiClient {
             }
 
             JSONObject textPart = new JSONObject();
-            String msgText = (msg.getText() != null && !msg.getText().isEmpty())
-                    ? msg.getText()
-                    : (msg.hasImage() ? "Przeanalizuj to zdjęcie." : "");
-            textPart.put("text", msgText);
+            textPart.put("text", msg.getPromptText());
             parts.put(textPart);
 
             contentObj.put("parts", parts);
@@ -280,44 +233,19 @@ public class GeminiApiClient {
 
         payload.put("generationConfig", genConfig);
 
-        byte[] postData = payload.toString().getBytes(StandardCharsets.UTF_8);
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(postData);
-            os.flush();
-        }
-
-        int responseCode = conn.getResponseCode();
-        InputStream is = (responseCode >= 200 && responseCode < 300) ? conn.getInputStream() : conn.getErrorStream();
-        StringBuilder sb = new StringBuilder();
-        if (is != null) {
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line);
-                }
-            }
-        }
-
-        if (responseCode < 200 || responseCode >= 300) {
-            String errBody = sb.toString();
-            String parsedMsg = null;
-            String parsedStatus = "";
+        ApiHttp.Response response = ApiHttp.request(
+                URI.create(MODELS_URL + "/" + modelName + ":generateContent").toURL(),
+                Map.of("x-goog-api-key", apiKey), payload, readTimeoutMs);
+        if (!response.isSuccessful()) {
+            JSONObject error = null;
             try {
-                JSONObject errJson = new JSONObject(errBody);
-                if (errJson.has("error")) {
-                    JSONObject errObj = errJson.getJSONObject("error");
-                    parsedMsg = errObj.optString("message", "Kod błędu: " + responseCode);
-                    parsedStatus = errObj.optString("status", "");
-                }
-            } catch (Exception ignored) {}
-
-            if (parsedMsg != null) {
-                throw new ApiException(responseCode, parsedStatus, formatFriendlyError(modelName, responseCode, parsedMsg));
-            }
-            throw new ApiException(responseCode, "", "Błąd serwera (" + responseCode + ") dla " + modelName);
+                error = new JSONObject(response.body()).optJSONObject("error");
+            } catch (org.json.JSONException ignored) {}
+            String message = error == null ? "" : error.optString("message").replace(apiKey, "[klucz]");
+            throw new ApiException(response.code(), message, formatFriendlyError(modelName, response.code(), message));
         }
 
-        JSONObject respJson = new JSONObject(sb.toString());
+        JSONObject respJson = new JSONObject(response.body());
         if (respJson.has("candidates")) {
             JSONArray candidates = respJson.getJSONArray("candidates");
             if (candidates.length() > 0) {
@@ -344,7 +272,7 @@ public class GeminiApiClient {
             }
         }
 
-        return "Gemini nie zwróciło odpowiedzi.";
+        throw new IOException("Gemini nie zwróciło odpowiedzi.");
     }
 
     private static JSONObject buildThinkingConfig(String modelName, int thinkingBudget) throws Exception {
@@ -379,6 +307,11 @@ public class GeminiApiClient {
 
     private static String formatFriendlyError(String modelName, int code, String rawMsg) {
         String name = ModelConfig.getModelDisplayName(modelName);
+        if (code == 401 || code == 403
+                || (code == 400 && (rawMsg.toLowerCase(java.util.Locale.ROOT).contains("api key")
+                || rawMsg.toLowerCase(java.util.Locale.ROOT).contains("api_key")))) {
+            return "Google Gemini (" + code + "): sprawdź klucz API i jego uprawnienia.";
+        }
         if (code == 429) {
             if (rawMsg.contains("limit: 0")) {
                 return name + ": limit 0 w planie Free Tier (wymaga płatnego klucza API).";

@@ -1,44 +1,131 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/black"
-    android:orientation="vertical"
-    android:gravity="center_horizontal"
-    android:paddingLeft="24dp"
-    android:paddingRight="24dp"
-    android:paddingTop="32dp"
-    android:paddingBottom="52dp"
-    android:clipToPadding="false">
+    android:layout_height="match_parent">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Galeria zdjęć"
-        android:textColor="@color/white"
-        android:textSize="15sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="10dp" />
-
-    <TextView
-        android:id="@+id/tvEmpty"
+    <LinearLayout
+        android:id="@+id/photoGallery"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:gravity="center"
-        android:text="Brak zrzutów ekranu lub zdjęć w pamięci zegarka."
-        android:textColor="@color/text_secondary"
-        android:textSize="11sp"
-        android:visibility="gone" />
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:paddingHorizontal="22dp"
+        android:paddingTop="22dp"
+        android:paddingBottom="18dp">
 
-    <ListView
-        android:id="@+id/lvImages"
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:layout_marginBottom="6dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                android:text="@string/gallery_title"
+                android:textColor="@color/white"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnGalleryFiles"
+                style="@style/SettingsChoice"
+                android:layout_width="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginBottom="0dp"
+                android:text="@string/gallery_files"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/galleryStatus"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:text="@string/gallery_loading"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+
+        <GridView
+            android:id="@+id/photoGrid"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:numColumns="2"
+            android:horizontalSpacing="6dp"
+            android:verticalSpacing="6dp"
+            android:stretchMode="columnWidth"
+            android:scrollbars="vertical"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/btnGalleryAccess"
+            style="@style/SettingsChoice"
+            android:layout_width="wrap_content"
+            android:layout_marginBottom="0dp"
+            android:layout_marginTop="4dp"
+            android:textColor="#171521"
+            android:text="@string/gallery_grant_access"
+            android:visibility="gone" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/photoPreview"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:divider="@null"
-        android:dividerHeight="8dp"
-        android:clipToPadding="false"
-        android:scrollbars="none" />
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="18dp"
+        android:paddingBottom="18dp"
+        android:visibility="gone">
 
-</LinearLayout>
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/previewImage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitCenter" />
+
+            <TextView
+                android:id="@+id/previewStatus"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:accessibilityLiveRegion="polite"
+                android:gravity="center"
+                android:textColor="@color/text_secondary"
+                android:textSize="14sp" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/btnBackToPhotos"
+                style="@style/ChatAction"
+                android:layout_marginEnd="6dp"
+                android:src="@drawable/ic_close"
+                android:contentDescription="@string/gallery_back" />
+
+            <Button
+                android:id="@+id/btnAttachPhoto"
+                style="@style/SettingsChoice"
+                android:layout_width="wrap_content"
+                android:layout_marginBottom="0dp"
+                android:text="@string/gallery_attach"
+                android:textColor="#171521" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

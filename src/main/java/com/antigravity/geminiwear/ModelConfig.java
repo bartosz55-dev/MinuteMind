@@ -219,7 +219,10 @@ public class ModelConfig {
     }
 
     public static String getThinkingLevelName(Context context) {
-        int budget = getThinkingBudget(context);
+        return getThinkingLevelName(getThinkingBudget(context));
+    }
+
+    static String getThinkingLevelName(int budget) {
         switch (budget) {
             case THINKING_OFF:
                 return "Błyskawiczne";
@@ -230,7 +233,7 @@ public class ModelConfig {
             case THINKING_HIGH:
                 return "Wysokie";
             case THINKING_EXTENDED:
-                return "Extended";
+                return "Rozszerzone";
             default:
                 return budget + " tok.";
         }

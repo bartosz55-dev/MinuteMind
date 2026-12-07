@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konfiguracja · MinuteMind</title>
+<style>
+  :root { color-scheme: dark; font: 1rem/1.5 system-ui, sans-serif; background: #11131a; color: #f7f8fc; }
+  main { max-width: 24rem; margin: 3rem auto; padding: 0 1.25rem; }
+  h1 { margin: 0; font-size: 1.75rem; }
+  p { color: #bec4d5; }
+  label { display: block; margin-top: 1.25rem; margin-bottom: .35rem; }
+  input, button { box-sizing: border-box; width: 100%; min-height: 3rem; padding: .65rem .8rem;
+    border-radius: .6rem; font: inherit; }
+  input { border: 1px solid #878fa6; background: #1c2030; color: inherit; }
+  button { margin-top: 1.5rem; border: 0; background: #adcbff; color: #071b40; font-weight: 650; }
+  :focus-visible { outline: 2px solid #adcbff; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  section { margin-top: 2rem; }
+  h2 { font-size: 1.25rem; margin-bottom: .35rem; }
+  button.secondary { background: #232938; color: inherit; margin-top: .75rem; }
+  .check { display: flex; align-items: center; gap: .6rem; }
+  input[type=checkbox] { width: 1.2rem; min-height: 1.2rem; accent-color: #adcbff; }
+  ul { list-style: none; padding: 0; max-height: 24rem; overflow: auto; }
+  li { border-top: 1px solid #343a49; padding: .5rem 0; display: flex; align-items: center; gap: .5rem; }
+  li small { display: block; color: #bec4d5; overflow-wrap: anywhere; }
+  li button { margin: 0; padding: .5rem; width: auto; }
+  li .model { flex: 1; text-align: left; background: transparent; color: inherit; overflow-wrap: anywhere; }
+  li .star[aria-pressed=true] { color: #ffdb82; }
+  #catalog-status { min-height: 1.5rem; }
+</style>
+<script src="/models.js" defer></script>
+<main>
+  <h1>Skonfiguruj MinuteMind</h1>
+  <p>Wpisz kod z zegarka, aby przesłać klucz lub ustawić modele.</p>
+  <form id="setup" method="post" action="/">
+    <label for="code">Kod z zegarka</label>
+    <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{8}"
+           maxlength="8" autocomplete="one-time-code" enterkeyhint="next" required>
+    <label for="key">Klucz API</label>
+    <input id="key" name="key" type="password" maxlength="1024" autocomplete="off"
+           autocapitalize="none" spellcheck="false">
+    <section>
+      <h2>Modele AI</h2>
+      <button type="button" id="load-models" class="secondary">Pobierz listę modeli</button>
+      <p id="catalog-status" role="status"></p>
+      <div id="catalog" hidden>
+        <label for="search">Szukaj po nazwie lub ID modelu</label>
+        <input id="search" type="search" autocomplete="off">
+        <label class="check"><input id="only-favorites" type="checkbox"> Tylko ulubione</label>
+        <p id="count" aria-live="polite"></p>
+        <ul id="results"></ul>
+      </div>
+      <label for="model">Model główny (opcjonalnie)</label>
+      <input id="model" name="model" maxlength="200" autocomplete="off" spellcheck="false"
+             placeholder="Wybierz z listy lub wpisz ID">
+      <label class="check"><input type="checkbox" name="apply" value="1" id="apply">
+        Ustaw model główny automatycznie po wysłaniu</label>
+    </section>
+    <input type="hidden" name="favorites" id="favorites" disabled>
+    <button type="submit">Prześlij na zegarek</button>
+  </form>
+</main>
+</html>

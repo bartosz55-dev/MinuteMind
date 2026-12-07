@@ -5,6 +5,9 @@ import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.MotionEvent;
+import android.view.InputDevice;
+import android.view.ViewConfiguration;
+import android.widget.ScrollView;
 import android.view.View;
 import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
@@ -64,6 +67,15 @@ public class ViewMotionHelper {
                 .setDuration(180)
                 .setInterpolator(EASE_OUT)
                 .start();
+    }
+
+    static boolean scrollWithCrown(ScrollView scroll, MotionEvent event) {
+        if (event.getAction() != MotionEvent.ACTION_SCROLL ||
+                !event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)) return false;
+        float ticks = event.getAxisValue(MotionEvent.AXIS_SCROLL);
+        float factor = ViewConfiguration.get(scroll.getContext()).getScaledVerticalScrollFactor();
+        scroll.scrollBy(0, Math.round(-ticks * factor));
+        return true;
     }
 
     private static void performLightHaptic(Context context) {

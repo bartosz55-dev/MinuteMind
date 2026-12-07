@@ -1,0 +1,5 @@
+<Button xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/SettingsChoice"
+    android:layout_marginTop="8dp"
+    android:text="@string/delete_history"
+    android:textColor="#FFB4AB" />

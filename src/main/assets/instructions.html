@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skille · MinuteMind</title>
+<style>
+  :root { color-scheme: dark; font: 1rem/1.5 system-ui, sans-serif; background: #11131a; color: #f7f8fc; }
+  main { max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.75rem; margin: 0; }
+  h2 { font-size: 1.15rem; }
+  p, small { color: #bec4d5; }
+  form, section { margin-top: 1.5rem; }
+  label { display: block; margin-top: .75rem; }
+  input, textarea, button { box-sizing: border-box; min-height: 2.75rem; font: inherit; }
+  input:not([type=checkbox]), textarea { width: 100%; padding: .6rem; color: inherit; background: #191d29;
+    border: 1px solid #838ca3; border-radius: .5rem; }
+  input[type=checkbox] { width: 1.2rem; min-height: 1.2rem; accent-color: #adcbff; }
+  textarea { min-height: 7rem; resize: vertical; font: .9rem/1.55 ui-monospace, monospace; }
+  button { padding: .5rem 1rem; border: 0; border-radius: .55rem; background: #adcbff; color: #071b40;
+    font-weight: 650; cursor: pointer; margin-top: .75rem; }
+  button:disabled { opacity: .6; cursor: default; }
+  .secondary { background: #293143; color: #f7f8fc; }
+  fieldset { border: 1px solid #434c61; border-radius: .65rem; margin: 1rem 0 0; padding: .75rem; }
+  .check { display: flex; align-items: center; gap: .55rem; }
+  :focus-visible { outline: 2px solid #adcbff; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+</style>
+<script src="/instructions.js" defer></script>
+<main>
+  <h1>Skille MinuteMind</h1>
+  <p>MinuteMind wysyła instrukcje z AGENTS.md i ulubionych skilli do wybranego dostawcy AI przy każdym pytaniu.</p>
+  <form id="pairing">
+    <label for="code">Kod z zegarka</label>
+    <input id="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" required>
+    <button id="unlock">Otwórz edytor</button>
+  </form>
+  <form id="editor" hidden>
+    <section>
+      <h2>AGENTS.md</h2>
+      <label for="agents-file">Plik instrukcji (.md)</label>
+      <input id="agents-file" type="file" accept=".md,.markdown,text/markdown">
+      <label for="agents">Treść instrukcji</label>
+      <textarea id="agents" maxlength="16000" rows="6"></textarea>
+    </section>
+    <section>
+      <h2>Skille</h2>
+      <small>Do 12 skilli. Każdy plik może mieć do 16 000 znaków, całość do 48 000.</small>
+      <label for="skill-files">Dodaj pliki Markdown</label>
+      <input id="skill-files" type="file" accept=".md,.markdown,text/markdown" multiple>
+      <div id="skills"></div>
+      <button id="add-skill" class="secondary" type="button">Dodaj ręcznie</button>
+    </section>
+    <button id="save">Zapisz na zegarku</button>
+  </form>
+  <p id="status" role="status"></p>
+</main>
+</html>

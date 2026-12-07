@@ -1,9 +1,7 @@
 package com.antigravity.geminiwear;
 
-import android.animation.ObjectAnimator;
-import android.animation.PropertyValuesHolder;
-import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.database.SQLException;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -18,6 +16,7 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -29,12 +28,13 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
+    private static final String USER_BUBBLE = "user_bubble";
     private static final String TAG = "GeminiWearMain";
     private static final int REQ_SPEECH_INPUT = 1002;
     private static final int REQ_PICK_IMAGE = 1003;
@@ -60,18 +60,25 @@ public class MainActivity extends Activity {
     private ImageView btnActionMic;
     private ImageView btnActionKeyboard;
     private ImageView btnActionPhoto;
-    private ImageView btnClearChat;
-    private ImageView btnSettings;
-    private ImageView ivGlowOrb;
+    private ImageView btnHistory;
 
     private TextToSpeech tts;
     private Vibrator vibrator;
-    private ObjectAnimator orbPulseAnim;
 
     private final List<ChatMessage> chatList = new ArrayList<>();
     private String currentBase64Image = null;
     private Bitmap currentImageBitmap = null;
+    private int photoRequest;
+    private boolean loadingPhoto;
     private View currentThinkingView = null;
+    private AiProvider chatProvider;
+    private String chatEndpoint = "";
+    private String geminiDiscoveryKey = "";
+    private int chatGeneration;
+    private long chatId;
+    private boolean readOnlyChat;
+    private ChatHistory history;
+    private WatchTheme theme;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -80,22 +87,11 @@ public class MainActivity extends Activity {
 
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
 
+        history = new ChatHistory(this);
         initViews();
         setupTouchFeedback();
-        setupAnimations();
         setupTts();
         setupClickListeners();
-
-        // Check for model updates in background on start
-        String apiKey = ApiKeyStore.getApiKey(this);
-        GeminiApiClient.checkForModelUpdates(this, apiKey, new GeminiApiClient.ModelsDiscoveryCallback() {
-            @Override
-            public void onDiscovered(String newestModel, boolean isNewer) {
-                if (!isFinishing()) {
-                    updateHeaderModelBadge();
-                }
-            }
-        });
 
         handleIntent(getIntent());
     }
@@ -103,22 +99,68 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        applyTheme();
+        updateProvider();
+        updateEmptyPrompt();
         updateHeaderModelBadge();
+        if (chatProvider == AiProvider.GEMINI) {
+            String key = ApiKeyStore.getApiKey(this, chatProvider);
+            if (!key.equals(geminiDiscoveryKey)) {
+                geminiDiscoveryKey = key;
+                GeminiApiClient.checkForModelUpdates(getApplicationContext(), key, (newestModel, isNewer) -> {
+                    if (!isFinishing() && !isDestroyed() && chatProvider == AiProvider.GEMINI) {
+                        updateHeaderModelBadge();
+                    }
+                });
+            }
+        }
+    }
+
+    private void applyTheme() {
+        WatchTheme next = WatchTheme.load(this);
+        if (theme == next) return;
+        theme = next;
+        WatchTheme.setSurface(findViewById(R.id.rootView), theme.backdrop(this));
+        theme.stylePrimary(btnActionMic);
+        theme.stylePrimary(btnSendText);
+        for (int i = 0; i < llChatMessages.getChildCount(); i++) {
+            View bubble = llChatMessages.getChildAt(i).findViewWithTag(USER_BUBBLE);
+            if (bubble != null) theme.styleUserBubble(bubble);
+        }
+    }
+
+    private void updateProvider() {
+        AiProvider selected = ApiKeyStore.getProvider(this);
+        String endpoint = selected == AiProvider.CUSTOM ? ApiKeyStore.getCustomEndpoint(this) : "";
+        if (chatProvider != null && (chatProvider != selected || !chatEndpoint.equals(endpoint))) {
+            startNewChat();
+            Toast.makeText(this, "Nowy czat • " + selected.label, Toast.LENGTH_SHORT).show();
+        }
+        chatProvider = selected;
+        chatEndpoint = endpoint;
     }
 
     private void updateHeaderModelBadge() {
-        String effectiveModel = ModelConfig.getEffectiveModel(this);
-        String selectedModel = ModelConfig.getSelectedModel(this);
-        String displayName;
-
-        if (ModelConfig.MODEL_AUTO.equals(selectedModel)) {
-            displayName = "Auto (" + ModelConfig.getModelDisplayName(effectiveModel).replace("Gemini ", "") + ")";
+        if (chatProvider != AiProvider.GEMINI) {
+            String model = ApiKeyStore.getModel(this, chatProvider);
+            String providerLabel = switch (chatProvider) {
+                case ANTHROPIC -> "Claude";
+                case CUSTOM -> "Własny";
+                default -> chatProvider.label;
+            };
+            if (chatProvider == AiProvider.OPENROUTER) {
+                model = model.substring(model.indexOf('/') + 1);
+            }
+            tvHeaderModel.setText(model);
+            tvHeaderThinking.setText(providerLabel);
         } else {
-            displayName = ModelConfig.getModelDisplayName(effectiveModel).replace("Gemini ", "");
+            String name = ModelConfig.getModelDisplayName(ModelConfig.getEffectiveModel(this)).replace("Gemini ", "");
+            boolean auto = ModelConfig.MODEL_AUTO.equals(ModelConfig.getSelectedModel(this));
+            tvHeaderModel.setText(auto ? "Auto (" + name + ")" : name);
+            tvHeaderThinking.setText("Gemini · " + ModelConfig.getThinkingLevelName(this));
         }
-
-        tvHeaderModel.setText(displayName);
-        tvHeaderThinking.setText("• " + ModelConfig.getThinkingLevelName(this));
+        btnHeaderModelBadge.setContentDescription(getString(R.string.open_chat_settings,
+                tvHeaderModel.getText(), tvHeaderThinking.getText()));
     }
 
     @Override
@@ -140,7 +182,6 @@ public class MainActivity extends Activity {
         scrollChat = findViewById(R.id.scrollChat);
         llChatMessages = findViewById(R.id.llChatMessages);
         tvEmptyPrompt = findViewById(R.id.tvEmptyPrompt);
-        ivGlowOrb = findViewById(R.id.ivGlowOrb);
 
         btnHeaderModelBadge = findViewById(R.id.btnHeaderModelBadge);
         tvHeaderModel = findViewById(R.id.tvHeaderModel);
@@ -157,32 +198,17 @@ public class MainActivity extends Activity {
         btnActionMic = findViewById(R.id.btnActionMic);
         btnActionKeyboard = findViewById(R.id.btnActionKeyboard);
         btnActionPhoto = findViewById(R.id.btnActionPhoto);
-        btnClearChat = findViewById(R.id.btnClearChat);
-        btnSettings = findViewById(R.id.btnSettings);
+        btnHistory = findViewById(R.id.btnHistory);
     }
 
     private void setupTouchFeedback() {
         ViewMotionHelper.applyTouchFeedback(btnHeaderModelBadge);
-        ViewMotionHelper.applyTouchFeedback(btnClearChat);
-        ViewMotionHelper.applyTouchFeedback(btnSettings);
+        ViewMotionHelper.applyTouchFeedback(btnHistory);
         ViewMotionHelper.applyTouchFeedback(btnActionMic);
         ViewMotionHelper.applyTouchFeedback(btnActionKeyboard);
         ViewMotionHelper.applyTouchFeedback(btnActionPhoto);
         ViewMotionHelper.applyTouchFeedback(btnSendText);
         ViewMotionHelper.applyTouchFeedback(btnRemoveImage);
-    }
-
-    private void setupAnimations() {
-        PropertyValuesHolder scaleX = PropertyValuesHolder.ofFloat(View.SCALE_X, 0.90f, 1.15f);
-        PropertyValuesHolder scaleY = PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.90f, 1.15f);
-        PropertyValuesHolder alpha = PropertyValuesHolder.ofFloat(View.ALPHA, 0.12f, 0.28f);
-
-        orbPulseAnim = ObjectAnimator.ofPropertyValuesHolder(ivGlowOrb, scaleX, scaleY, alpha);
-        orbPulseAnim.setDuration(2200);
-        orbPulseAnim.setRepeatCount(ValueAnimator.INFINITE);
-        orbPulseAnim.setRepeatMode(ValueAnimator.REVERSE);
-        orbPulseAnim.setInterpolator(ViewMotionHelper.EASE_OUT);
-        orbPulseAnim.start();
     }
 
     private void setupTts() {
@@ -200,66 +226,17 @@ public class MainActivity extends Activity {
     }
 
     private void setupClickListeners() {
-        btnHeaderModelBadge.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                stopTts();
-                startActivity(new Intent(MainActivity.this, SettingsActivity.class));
-            }
+        btnHeaderModelBadge.setOnClickListener(v -> openSettings());
+        btnHistory.setOnClickListener(v -> showHistory());
+        btnActionMic.setOnClickListener(v -> startVoiceInput());
+        btnActionKeyboard.setOnClickListener(v -> openComposer());
+        btnActionPhoto.setOnClickListener(v -> {
+            stopTts();
+            openImagePicker();
         });
-
-        btnClearChat.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                clearChatHistory();
-            }
-        });
-
-        btnSettings.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                stopTts();
-                startActivity(new Intent(MainActivity.this, SettingsActivity.class));
-            }
-        });
-
-        btnActionMic.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                hideKeyboard();
-                layoutTextInput.setVisibility(View.GONE);
-                startVoiceInput();
-            }
-        });
-
-        btnActionKeyboard.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggleKeyboardInput();
-            }
-        });
-
-        btnActionPhoto.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                stopTts();
-                openImagePicker();
-            }
-        });
-
-        btnRemoveImage.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                clearAttachedImage();
-            }
-        });
-
-        btnSendText.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                submitTextInput();
-            }
-        });
+        btnRemoveImage.setOnClickListener(v -> clearAttachedImage());
+        btnSendText.setOnClickListener(v -> submitTextInput());
+        findViewById(R.id.btnCancelText).setOnClickListener(v -> closeComposer());
 
         etPromptInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
@@ -273,7 +250,31 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void openSettings() {
+        stopTts();
+        startActivity(new Intent(this, SettingsActivity.class));
+    }
+
+    private boolean needsApiKey() {
+        AiProvider selected = ApiKeyStore.getProvider(this);
+        return selected != AiProvider.CUSTOM && ApiKeyStore.getApiKey(this, selected).isEmpty();
+    }
+
+    private void updateEmptyPrompt() {
+        boolean needsKey = needsApiKey();
+        tvEmptyPrompt.setText(needsKey ? R.string.configure_key : R.string.empty_chat);
+        tvEmptyPrompt.setBackgroundResource(needsKey ? R.drawable.bg_badge_model : 0);
+        tvEmptyPrompt.setOnClickListener(needsKey ? v -> openSettings() : null);
+        tvEmptyPrompt.setClickable(needsKey);
+        tvEmptyPrompt.setFocusable(needsKey);
+    }
+
     private void startVoiceInput() {
+        if (readOnlyChat || isWaitingForAnswer()) return;
+        if (needsApiKey()) {
+            openSettings();
+            return;
+        }
         stopTts();
         vibrateHaptic(30);
 
@@ -282,29 +283,44 @@ public class MainActivity extends Activity {
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pl-PL");
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pl-PL");
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Mów do Gemini...");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Zadaj pytanie...");
             startActivityForResult(intent, REQ_SPEECH_INPUT);
         } catch (Exception e) {
             Log.e(TAG, "Speech intent failed", e);
             Toast.makeText(this, "Wpisz pytanie na klawiaturze", Toast.LENGTH_SHORT).show();
-            toggleKeyboardInput();
+            openComposer();
         }
     }
 
-    private void toggleKeyboardInput() {
+    private void openComposer() {
         stopTts();
-        if (layoutTextInput.getVisibility() == View.VISIBLE) {
-            hideKeyboard();
-            layoutTextInput.setVisibility(View.GONE);
-        } else {
-            layoutTextInput.setVisibility(View.VISIBLE);
-            etPromptInput.requestFocus();
-            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) {
-                imm.showSoftInput(etPromptInput, InputMethodManager.SHOW_IMPLICIT);
-            }
-            scrollToBottom();
-        }
+        setComposerVisible(true);
+        etPromptInput.requestFocus();
+        InputMethodManager imm = getSystemService(InputMethodManager.class);
+        if (imm != null) imm.showSoftInput(etPromptInput, InputMethodManager.SHOW_IMPLICIT);
+    }
+
+    private void setComposerVisible(boolean visible) {
+        layoutTextInput.setVisibility(visible ? View.VISIBLE : View.GONE);
+        findViewById(R.id.chatHeader).setVisibility(visible ? View.GONE : View.VISIBLE);
+        findViewById(R.id.chatActions).setVisibility(visible || readOnlyChat ? View.GONE : View.VISIBLE);
+    }
+
+    private void closeComposer() {
+        hideKeyboard();
+        setComposerVisible(false);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        return ViewMotionHelper.scrollWithCrown(scrollChat, event)
+                || super.dispatchGenericMotionEvent(event);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (layoutTextInput.getVisibility() == View.VISIBLE) closeComposer();
+        else super.onBackPressed();
     }
 
     private void hideKeyboard() {
@@ -315,14 +331,18 @@ public class MainActivity extends Activity {
     }
 
     private void submitTextInput() {
+        if (isWaitingForAnswer()) return;
         String text = etPromptInput.getText().toString().trim();
         if (text.isEmpty() && currentBase64Image == null) {
             Toast.makeText(this, "Wpisz pytanie", Toast.LENGTH_SHORT).show();
             return;
         }
 
-        hideKeyboard();
-        layoutTextInput.setVisibility(View.GONE);
+        if (needsApiKey()) {
+            openSettings();
+            return;
+        }
+        closeComposer();
         etPromptInput.setText("");
 
         onUserQuerySubmitted(text);
@@ -334,20 +354,74 @@ public class MainActivity extends Activity {
     }
 
     private void clearAttachedImage() {
+        photoRequest++;
+        loadingPhoto = false;
         currentBase64Image = null;
         currentImageBitmap = null;
         layoutAttachedImage.setVisibility(View.GONE);
         ivAttachedPreview.setImageDrawable(null);
     }
 
-    private void clearChatHistory() {
+    private void showHistory() {
+        try {
+            new ChatHistoryDialog(this, history, () -> {
+                startNewChat();
+                etPromptInput.setText("");
+            }, this::openConversation, id -> {
+                if (id == 0 || id == chatId) startNewChat();
+            }).show();
+        } catch (SQLException e) {
+            Toast.makeText(this, "Nie udało się otworzyć historii.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openConversation(ChatHistory.Conversation conversation) {
+        List<ChatMessage> messages;
+        try {
+            messages = history.messages(conversation.id());
+        } catch (SQLException e) {
+            Toast.makeText(this, "Nie udało się wczytać rozmowy.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        startNewChat();
+        chatId = conversation.id();
+        etPromptInput.setText("");
+        chatList.addAll(messages);
+        readOnlyChat = conversation.provider() != chatProvider || !conversation.endpoint().equals(chatEndpoint);
+        setComposerVisible(false);
+        tvEmptyPrompt.setVisibility(View.GONE);
+        llChatMessages.setGravity(Gravity.TOP);
+        if (readOnlyChat) {
+            renderErrorMessage("Podgląd · " + conversation.provider().label);
+        }
+        for (ChatMessage message : messages) {
+            if (message.isUser()) {
+                Bitmap photo = null;
+                if (message.hasImage()) {
+                    byte[] image = Base64.decode(message.getBase64Image(), Base64.DEFAULT);
+                    photo = BitmapFactory.decodeByteArray(image, 0, image.length);
+                }
+                renderUserMessage(message.getText(), photo);
+            } else {
+                renderModelMessage(message.getText(), null, false);
+            }
+        }
+        scrollChat.scrollTo(0, 0);
+    }
+
+    private void startNewChat() {
+        chatGeneration++;
+        hideThinkingIndicator();
         chatList.clear();
         llChatMessages.removeAllViews();
+        llChatMessages.setGravity(Gravity.CENTER);
+        readOnlyChat = false;
+        chatId = 0;
+        setComposerVisible(false);
         tvEmptyPrompt.setVisibility(View.VISIBLE);
         llChatMessages.addView(tvEmptyPrompt);
         clearAttachedImage();
         stopTts();
-        Toast.makeText(this, "Nowy czat", Toast.LENGTH_SHORT).show();
     }
 
     @Override
@@ -359,63 +433,39 @@ public class MainActivity extends Activity {
             if (matches != null && !matches.isEmpty()) {
                 onUserQuerySubmitted(matches.get(0));
             }
-        } else if (requestCode == REQ_PICK_IMAGE && resultCode == RESULT_OK && data != null) {
-            String imagePath = data.getStringExtra(ImagePickerActivity.EXTRA_IMAGE_PATH);
-            if (imagePath != null) {
-                processSelectedImage(imagePath);
-            } else if (data.getData() != null) {
-                processSelectedImageUri(data.getData());
-            }
+        } else if (requestCode == REQ_PICK_IMAGE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            loadAttachment(data.getData());
         }
     }
 
-    private void processSelectedImage(String path) {
-        try {
-            File f = new File(path);
-            if (!f.exists()) return;
-
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inJustDecodeBounds = true;
-            BitmapFactory.decodeFile(path, opts);
-
-            int maxDim = Math.max(opts.outWidth, opts.outHeight);
-            opts.inSampleSize = Math.max(1, maxDim / 600);
-            opts.inJustDecodeBounds = false;
-
-            Bitmap bm = BitmapFactory.decodeFile(path, opts);
-            if (bm != null) {
-                attachBitmapToQuery(bm);
+    private void loadAttachment(android.net.Uri uri) {
+        int request = ++photoRequest;
+        loadingPhoto = true;
+        new Thread(() -> {
+            try {
+                Bitmap bitmap = PhotoImages.decode(getContentResolver(), uri, 640);
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
+                    throw new IOException("Could not encode photo");
+                }
+                String encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP);
+                runOnUiThread(() -> {
+                    if (request != photoRequest || isFinishing() || isDestroyed()) return;
+                    loadingPhoto = false;
+                    attachBitmapToQuery(bitmap, encoded);
+                });
+            } catch (IOException | RuntimeException e) {
+                runOnUiThread(() -> {
+                    if (request != photoRequest || isFinishing() || isDestroyed()) return;
+                    loadingPhoto = false;
+                    Toast.makeText(this, R.string.gallery_read_failed, Toast.LENGTH_SHORT).show();
+                });
             }
-        } catch (Exception e) {
-            Log.e(TAG, "Error loading image", e);
-            Toast.makeText(this, "Błąd zdjęcia", Toast.LENGTH_SHORT).show();
-        }
+        }, "load-chat-photo").start();
     }
 
-    private void processSelectedImageUri(android.net.Uri uri) {
-        try {
-            java.io.InputStream is = getContentResolver().openInputStream(uri);
-            if (is == null) return;
-
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = 2;
-            Bitmap bm = BitmapFactory.decodeStream(is, null, opts);
-            is.close();
-
-            if (bm != null) {
-                attachBitmapToQuery(bm);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error loading image from Uri", e);
-            Toast.makeText(this, "Błąd zdjęcia", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void attachBitmapToQuery(Bitmap bm) {
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        bm.compress(Bitmap.CompressFormat.JPEG, 85, baos);
-        byte[] bytes = baos.toByteArray();
-        currentBase64Image = Base64.encodeToString(bytes, Base64.NO_WRAP);
+    private void attachBitmapToQuery(Bitmap bm, String encoded) {
+        currentBase64Image = encoded;
         currentImageBitmap = bm;
 
         ivAttachedPreview.setImageBitmap(bm);
@@ -425,7 +475,21 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Zdjęcie dołączone! Zadaj pytanie.", Toast.LENGTH_SHORT).show();
     }
 
+    private boolean isWaitingForAnswer() {
+        if (loadingPhoto) {
+            Toast.makeText(this, R.string.gallery_loading, Toast.LENGTH_SHORT).show();
+            return true;
+        }
+        if (currentThinkingView == null) return false;
+        Toast.makeText(this, "Poczekaj na odpowiedź.", Toast.LENGTH_SHORT).show();
+        return true;
+    }
+
     private void onUserQuerySubmitted(String query) {
+        updateProvider();
+        if (isWaitingForAnswer()) return;
+        if (readOnlyChat) return;
+        llChatMessages.setGravity(Gravity.TOP);
         tvEmptyPrompt.setVisibility(View.GONE);
 
         // Add user message to history
@@ -442,29 +506,40 @@ public class MainActivity extends Activity {
         showThinkingIndicator();
         scrollToBottom();
 
-        // Call Gemini with full history and context
-        String apiKey = ApiKeyStore.getApiKey(this);
-        GeminiApiClient.askGeminiHistory(this, apiKey, chatList, new GeminiApiClient.ResponseCallback() {
-            @Override
-            public void onSuccess(String reply) {
-                onSuccess(reply, ModelConfig.getEffectiveModel(MainActivity.this), false);
-            }
-
+        int generation = chatGeneration;
+        ChatApiClient.ask(this, chatProvider, chatList, new ChatApiClient.Callback() {
             @Override
             public void onSuccess(String reply, String usedModel, boolean wasFallback) {
+                if (generation != chatGeneration || isFinishing() || isDestroyed()) return;
                 hideThinkingIndicator();
                 ChatMessage modelMsg = new ChatMessage(ChatMessage.ROLE_MODEL, reply);
                 chatList.add(modelMsg);
-                renderModelMessage(reply, wasFallback ? usedModel : null);
-                speakAnswer(reply);
+                try {
+                    chatId = history.saveTurn(chatId, chatProvider, chatEndpoint, userMsg, modelMsg);
+                } catch (SQLException e) {
+                    Toast.makeText(MainActivity.this, "Nie udało się zapisać rozmowy.", Toast.LENGTH_SHORT).show();
+                }
+                renderModelMessage(reply, wasFallback ? usedModel : null, true);
+                if (hasWindowFocus()) speakAnswer(reply);
                 vibrateHaptic(35);
-                scrollToBottom();
             }
 
             @Override
             public void onError(String errorMessage) {
+                showFailure(errorMessage, false);
+            }
+
+            @Override
+            public void onAuthenticationError(String errorMessage) {
+                showFailure(errorMessage, true);
+            }
+
+            private void showFailure(String errorMessage, boolean authenticationError) {
+                if (generation != chatGeneration || isFinishing() || isDestroyed()) return;
                 hideThinkingIndicator();
+                chatList.remove(userMsg);
                 renderErrorMessage(errorMessage);
+                if (authenticationError) addKeySettingsAction();
                 vibrateHaptic(75);
                 scrollToBottom();
             }
@@ -497,11 +572,13 @@ public class MainActivity extends Activity {
             TextView tv = new TextView(this);
             tv.setText(text);
             tv.setTextColor(0xFFFFFFFF);
-            tv.setTextSize(12);
+            tv.setTextSize(14);
             tv.setMaxLines(Integer.MAX_VALUE);
             tv.setSingleLine(false);
             tv.setHorizontallyScrolling(false);
             tv.setBackgroundResource(R.drawable.bg_bubble_user);
+            tv.setTag(USER_BUBBLE);
+            theme.styleUserBubble(tv);
             LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -515,7 +592,7 @@ public class MainActivity extends Activity {
         ViewMotionHelper.animateEntrance(row);
     }
 
-    private void renderModelMessage(final String text, String fallbackModelId) {
+    private void renderModelMessage(final String text, String fallbackModelId, boolean scrollToReply) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setGravity(Gravity.START);
@@ -529,11 +606,11 @@ public class MainActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTextColor(0xFFFFFFFF);
-        tv.setTextSize(12);
+        tv.setTextSize(14);
         tv.setMaxLines(Integer.MAX_VALUE);
         tv.setSingleLine(false);
         tv.setHorizontallyScrolling(false);
-        tv.setLineSpacing(4f, 1.15f);
+        tv.setLineSpacing(0f, 1.12f);
         tv.setBackgroundResource(R.drawable.bg_bubble_gemini);
         LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -556,7 +633,7 @@ public class MainActivity extends Activity {
             TextView tvUsed = new TextView(this);
             tvUsed.setText("⚡ " + ModelConfig.getModelDisplayName(fallbackModelId));
             tvUsed.setTextColor(0xFF8E92BC);
-            tvUsed.setTextSize(9);
+            tvUsed.setTextSize(11);
             LinearLayout.LayoutParams usedLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -566,6 +643,16 @@ public class MainActivity extends Activity {
             row.addView(tvUsed);
         }
 
+        if (scrollToReply) row.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View view, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                view.removeOnLayoutChangeListener(this);
+                scrollChat.post(() -> {
+                    if (view.getParent() == llChatMessages) scrollChat.scrollTo(0, view.getTop());
+                });
+            }
+        });
         llChatMessages.addView(row);
         ViewMotionHelper.animateEntrance(row);
     }
@@ -574,7 +661,7 @@ public class MainActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText("⚠️ " + error);
         tv.setTextColor(0xFFFF6B6B);
-        tv.setTextSize(11);
+        tv.setTextSize(13);
         tv.setMaxLines(Integer.MAX_VALUE);
         tv.setSingleLine(false);
         tv.setBackgroundResource(R.drawable.bg_bubble_gemini);
@@ -588,18 +675,27 @@ public class MainActivity extends Activity {
         ViewMotionHelper.animateEntrance(tv);
     }
 
+    private void addKeySettingsAction() {
+        View action = getLayoutInflater().inflate(R.layout.item_key_settings_action, llChatMessages, false);
+        action.setOnClickListener(v -> openSettings());
+        llChatMessages.addView(action);
+    }
+
     private void showThinkingIndicator() {
         if (currentThinkingView != null) {
             llChatMessages.removeView(currentThinkingView);
         }
 
-        String effectiveModel = ModelConfig.getModelDisplayName(ModelConfig.getEffectiveModel(this)).replace("Gemini ", "");
-        String thinkingLevel = ModelConfig.getThinkingLevelName(this);
+        String status = chatProvider.label + " odpowiada…";
+        if (chatProvider == AiProvider.GEMINI) {
+            String model = ModelConfig.getModelDisplayName(ModelConfig.getEffectiveModel(this)).replace("Gemini ", "");
+            status = model + " analizuje (" + ModelConfig.getThinkingLevelName(this) + ")…";
+        }
 
         TextView tv = new TextView(this);
-        tv.setText("⏳ " + effectiveModel + " analizuje (" + thinkingLevel + ")...");
-        tv.setTextColor(0xFF4E88FF);
-        tv.setTextSize(10);
+        tv.setText("⏳ " + status);
+        tv.setTextColor(theme.accent);
+        tv.setTextSize(12);
         tv.setBackgroundResource(R.drawable.bg_bubble_gemini);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -662,6 +758,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        history.close();
         if (tts != null) {
             tts.shutdown();
             tts = null;

@@ -5,7 +5,10 @@
     android:background="@drawable/bg_chip_unselected"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="8dp"
+    android:padding="10dp"
+    android:minHeight="48dp"
+    android:focusable="true"
+    android:foreground="?android:attr/selectableItemBackground"
     android:layout_marginBottom="6dp">
 
     <LinearLayout
@@ -19,25 +22,22 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="@color/white"
-            android:textSize="11sp"
-            android:singleLine="true"
-            android:ellipsize="end" />
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/tvModelSubtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="#8E92BC"
-            android:textSize="9sp"
-            android:singleLine="true"
-            android:ellipsize="end" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/tvModelCheck"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text=""
+        android:layout_marginStart="4dp"
+        android:importantForAccessibility="no"
         android:textColor="#4E88FF"
         android:textSize="12sp"
         android:textStyle="bold" />

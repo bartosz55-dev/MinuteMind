@@ -7,3 +7,5 @@ build/compiled_res.zip
 build/apk/unaligned.apk
 build/apk/aligned.apk
 *.idsig
+
+build/test-cache/

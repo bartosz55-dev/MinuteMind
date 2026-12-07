@@ -1,330 +1,280 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/black"
-    android:clipToPadding="false"
-    android:fillViewport="true"
-    android:scrollbars="none">
-
+    android:layout_height="match_parent">
     <LinearLayout
+        android:id="@+id/settingsPanel"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
+        android:layout_height="match_parent"
         android:gravity="center_horizontal"
-        android:paddingLeft="26dp"
-        android:paddingRight="26dp"
-        android:paddingTop="38dp"
-        android:paddingBottom="64dp">
+        android:orientation="vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Ustawienia"
-            android:textColor="@color/white"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="12dp" />
-
-        <!-- MODEL SECTION (populated dynamically from ModelConfig + API discovery) -->
-        <TextView
+        <ScrollView
+            android:id="@+id/mainSettings"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="MODEL AI"
-            android:textColor="#8E92BC"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="6dp" />
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="vertical">
 
-        <LinearLayout
-            android:id="@+id/llModelsContainer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginBottom="8dp" />
-
-        <!-- AUTO-UPDATE TOGGLE -->
-        <LinearLayout
-            android:id="@+id/btnAutoUpdateToggle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_card"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="10dp"
-            android:layout_marginBottom="14dp">
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:gravity="center_horizontal"
+                android:paddingLeft="26dp"
+                android:paddingRight="26dp"
+                android:paddingTop="16dp"
+                android:paddingBottom="12dp">
+
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Auto-aktualizacja"
+                    android:accessibilityHeading="true"
+                    android:gravity="center"
+                    android:labelFor="@id/btnProvider"
+                    android:text="@string/provider_label"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="14sp"
+                    android:layout_marginBottom="6dp" />
+
+                <Button
+                    android:id="@+id/btnProvider"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:background="@drawable/bg_card"
+                    android:foreground="?android:attr/selectableItemBackground"
+                    android:textAllCaps="false"
                     android:textColor="@color/white"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Wykrywa nowe modele z API"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/tvAutoUpdateStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="WŁ"
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+                    android:textSize="14sp"
+                    android:layout_marginBottom="6dp" />
 
-        <!-- THINKING BUDGET SECTION -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="MYŚLENIE MODELU"
-            android:textColor="#8E92BC"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="6dp" />
+                <Button
+                    android:id="@+id/btnEnterApiKey"
+                    style="@style/SettingsChoice"
+                    android:text="@string/enter_api_key"
+                    android:layout_marginBottom="3dp" />
 
-        <!-- Thinking Off -->
-        <LinearLayout
-            android:id="@+id/btnThinkingOff"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_unselected"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="8dp"
-            android:layout_marginBottom="6dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:id="@+id/tvCurrentKeyStatus"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Błyskawiczne"
+                    android:textColor="@color/text_secondary"
+                    android:gravity="center"
+                    android:textSize="12sp"
+                    android:layout_marginBottom="12dp" />
+
+                <EditText
+                    android:id="@+id/etApiKey"
+                    style="@style/SettingsInput"
+                    android:hint="@string/api_key_hint"
+                    android:importantForAutofill="no"
+                    android:inputType="textPassword"
+                    android:saveEnabled="false"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/btnChooseThinking"
+                    style="@style/SettingsChoice"
+                    android:maxLines="2" />
+
+                <Button
+                    android:id="@+id/btnModelOptions"
+                    style="@style/SettingsChoice"
+                    android:text="@string/model_options_expand" />
+
+                <LinearLayout
+                    android:id="@+id/modelOptions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/externalSettings"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            style="@style/SettingsFieldLabel"
+                            android:labelFor="@id/etModelId"
+                            android:text="@string/model_id_label" />
+
+                        <EditText
+                            android:id="@+id/etModelId"
+                            style="@style/SettingsInput"
+                            android:inputType="textVisiblePassword"
+                            android:saveEnabled="false" />
+
+                        <LinearLayout
+                            android:id="@+id/routingSettings"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                style="@style/SettingsFieldLabel"
+                                android:labelFor="@id/btnRouting"
+                                android:text="@string/routing_title" />
+
+                            <Button
+                                android:id="@+id/btnRouting"
+                                style="@style/SettingsChoice" />
+
+                            <EditText
+                                android:id="@+id/etRoutingEndpoint"
+                                style="@style/SettingsInput"
+                                android:hint="@string/routing_endpoint_hint"
+                                android:inputType="textVisiblePassword"
+                                android:maxLength="180"
+                                android:saveEnabled="false"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/customSettings"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                style="@style/SettingsFieldLabel"
+                                android:labelFor="@id/etCustomEndpoint"
+                                android:text="@string/endpoint_label" />
+
+                            <EditText
+                                android:id="@+id/etCustomEndpoint"
+                                style="@style/SettingsInput"
+                                android:hint="@string/endpoint_hint"
+                                android:inputType="textUri"
+                                android:saveEnabled="false" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/geminiSettings"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/SettingsFieldLabel"
+                            android:labelFor="@id/btnChooseModel"
+                            android:text="@string/gemini_model" />
+
+                        <Button
+                            android:id="@+id/btnChooseModel"
+                            style="@style/SettingsChoice" />
+
+                        <Switch
+                            android:id="@+id/autoUpdateSwitch"
+                            style="@style/SettingsChoice"
+                            android:switchPadding="6dp"
+                            android:text="@string/auto_models" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/btnFavoriteModels"
+                        style="@style/SettingsChoice"
+                        android:text="@string/favorite_models"
+                        android:visibility="gone" />
+
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnCheckKey"
+                    style="@style/SettingsChoice"
+                    android:text="@string/check_openrouter_key"
+                    android:visibility="gone" />
+
+                <TextView
+                    style="@style/SettingsFieldLabel"
+                    android:accessibilityHeading="true"
+                    android:text="@string/phone_setup_heading" />
+
+                <Button
+                    android:id="@+id/btnModelsOnPhone"
+                    style="@style/SettingsChoice"
+                    android:text="@string/models_on_phone" />
+
+                <Button
+                    android:id="@+id/btnInstructions"
+                    style="@style/SettingsChoice"
+                    android:text="@string/instructions_on_phone" />
+
+                <TextView
+                    style="@style/SettingsFieldLabel"
+                    android:accessibilityHeading="true"
+                    android:text="@string/appearance_heading" />
+
+                <Button
+                    android:id="@+id/btnTheme"
+                    style="@style/SettingsChoice" />
+
+                <Button
+                    android:id="@+id/btnRemoveApiKey"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:background="@drawable/bg_card"
+                    android:text="@string/remove_key"
+                    android:foreground="?android:attr/selectableItemBackground"
+                    android:textAllCaps="false"
                     android:textColor="@color/white"
-                    android:textSize="11sp" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="0 tok. (bez myślenia)"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
+                    android:textSize="13sp"
+                    android:layout_marginBottom="10dp"
+                    android:visibility="gone" />
+
             </LinearLayout>
-            <TextView
-                android:id="@+id/tvThinkingOffCheck"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Thinking Low -->
-        <LinearLayout
-            android:id="@+id/btnThinkingLow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_selected"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="8dp"
-            android:layout_marginBottom="6dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Niskie (Zalecane)"
-                    android:textColor="@color/white"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="1024 tok. (szybkie)"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/tvThinkingLowCheck"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="✓"
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Thinking Medium -->
-        <LinearLayout
-            android:id="@+id/btnThinkingMedium"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_unselected"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="8dp"
-            android:layout_marginBottom="6dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Średnie"
-                    android:textColor="@color/white"
-                    android:textSize="11sp" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="4096 tok. (zbalansowane)"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/tvThinkingMediumCheck"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Thinking High -->
-        <LinearLayout
-            android:id="@+id/btnThinkingHigh"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_unselected"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="8dp"
-            android:layout_marginBottom="6dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Wysokie"
-                    android:textColor="@color/white"
-                    android:textSize="11sp" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="8192 tok. (głębokie)"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/tvThinkingHighCheck"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Thinking Extended -->
-        <LinearLayout
-            android:id="@+id/btnThinkingExtended"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_unselected"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="8dp"
-            android:layout_marginBottom="14dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Extended"
-                    android:textColor="@color/white"
-                    android:textSize="11sp" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="16384 tok. (maksimum)"
-                    android:textColor="#8E92BC"
-                    android:textSize="9sp" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/tvThinkingExtendedCheck"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="#4E88FF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- API KEY SECTION -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="KLUCZ API"
-            android:textColor="#8E92BC"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="6dp" />
-
-        <TextView
-            android:id="@+id/tvCurrentKeyStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:text="Status klucza: Brak"
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp"
-            android:layout_marginBottom="8dp" />
-
-        <EditText
-            android:id="@+id/etApiKey"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_card"
-            android:hint="@string/api_key_hint"
-            android:textColor="@color/white"
-            android:textColorHint="@color/text_secondary"
-            android:textSize="11sp"
-            android:singleLine="true"
-            android:layout_marginBottom="10dp" />
+        </ScrollView>
 
         <Button
             android:id="@+id/btnSave"
-            android:layout_width="match_parent"
-            android:layout_height="38dp"
-            android:background="@drawable/bg_button"
-            android:text="Zapisz"
-            android:textColor="@color/white"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="14dp" />
-
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="116dp"
+            android:minHeight="48dp"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/bg_settings_save"
+            android:foreground="?android:attr/selectableItemBackground"
+            android:textAllCaps="false"
+            android:text="@string/save_provider"
+            android:textColor="#241A11"
+            android:textSize="14sp"
+            android:textStyle="bold" />
     </LinearLayout>
-</ScrollView>
+
+    <ScrollView
+        android:id="@+id/choicesScroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/choicesList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="24dp"
+            android:paddingTop="24dp"
+            android:paddingBottom="32dp">
+
+            <TextView
+                android:id="@+id/choicesTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:accessibilityHeading="true"
+                android:layout_marginBottom="10dp"
+                android:textColor="@color/white"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

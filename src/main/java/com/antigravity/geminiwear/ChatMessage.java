@@ -1,5 +1,7 @@
 package com.antigravity.geminiwear;
 
+import java.util.List;
+
 public class ChatMessage {
     public static final String ROLE_USER = "user";
     public static final String ROLE_MODEL = "model";
@@ -38,5 +40,25 @@ public class ChatMessage {
 
     public boolean isUser() {
         return ROLE_USER.equals(role);
+    }
+
+    String getPromptText() {
+        if (text != null && !text.isEmpty()) return text;
+        return hasImage() ? "Przeanalizuj to zdjęcie." : "";
+    }
+
+    static int contextStart(List<ChatMessage> history) {
+        int start = Math.max(0, history.size() - 10);
+        while (start < history.size() && !history.get(start).isUser()) {
+            start++;
+        }
+        return start;
+    }
+
+    static int latestImageIndex(List<ChatMessage> history, int start) {
+        for (int i = history.size() - 1; i >= start; i--) {
+            if (history.get(i).hasImage()) return i;
+        }
+        return -1;
     }
 }

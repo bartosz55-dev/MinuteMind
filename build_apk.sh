@@ -1,60 +1,54 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
-PROJECT_DIR="/Volumes/DyskNvmeE6XPG/Antigravity/krakowanieweraose/GeminiWear"
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$PROJECT_DIR"
 
-export JAVA_HOME="/opt/homebrew/opt/openjdk"
-export PATH="/opt/homebrew/opt/openjdk/bin:$PATH"
+ANDROID_SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
+BUILD_TOOLS="$ANDROID_SDK/build-tools/${BUILD_TOOLS_VERSION:-36.1.0}"
+ANDROID_JAR="$ANDROID_SDK/platforms/${ANDROID_PLATFORM:-android-36.1}/android.jar"
+if [[ -z "${JAVA_HOME:-}" && -x /opt/homebrew/opt/openjdk/bin/javac ]]; then
+    export JAVA_HOME=/opt/homebrew/opt/openjdk
+fi
+if [[ -n "${JAVA_HOME:-}" ]]; then
+    export PATH="$JAVA_HOME/bin:$PATH"
+fi
 
-JAVAC="/opt/homebrew/opt/openjdk/bin/javac"
-BUILD_TOOLS="/Users/bartosz5500/Library/Android/sdk/build-tools/36.1.0"
-ANDROID_JAR="/Users/bartosz5500/Library/Android/sdk/platforms/android-36.1/android.jar"
-AAPT2="$BUILD_TOOLS/aapt2"
-D8="$BUILD_TOOLS/d8"
-ZIPALIGN="$BUILD_TOOLS/zipalign"
-APKSIGNER="$BUILD_TOOLS/apksigner"
+mkdir -p build/apk keystore
+BUILD_DIR="$(mktemp -d "$PROJECT_DIR/build/.assemble.XXXXXX")"
+trap 'rm -rf "$BUILD_DIR"' EXIT
+mkdir -p "$BUILD_DIR"/{gen,classes,dex}
 
-echo "==> Cleaning old build artifacts..."
-rm -rf build
-mkdir -p build/compiled_res build/gen build/classes build/dex build/apk keystore
-
-echo "==> Compiling resources with aapt2..."
-"$AAPT2" compile --dir src/main/res -o build/compiled_res.zip
-
-echo "==> Linking resources and generating R.java..."
-"$AAPT2" link -I "$ANDROID_JAR" \
+echo "==> Compiling and linking resources..."
+"$BUILD_TOOLS/aapt2" compile --dir src/main/res -o "$BUILD_DIR/compiled_res.zip"
+"$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" \
     --manifest src/main/AndroidManifest.xml \
     --min-sdk-version 30 \
     --target-sdk-version 34 \
-    --version-code 1 \
-    --version-name "1.0" \
-    --java build/gen \
-    -o build/apk/unaligned.apk \
-    build/compiled_res.zip \
+    --version-code 12 \
+    --version-name "2.0" \
+    -A src/main/assets \
+    --java "$BUILD_DIR/gen" \
+    -o "$BUILD_DIR/unaligned.apk" \
+    "$BUILD_DIR/compiled_res.zip" \
     --auto-add-overlay
 
-echo "==> Compiling Java sources with javac..."
-"$JAVAC" -source 17 -target 17 \
-    -cp "$ANDROID_JAR:build/gen" \
-    -d build/classes \
-    build/gen/com/antigravity/geminiwear/R.java \
+echo "==> Compiling Java sources and converting bytecode..."
+javac --release 17 -cp "$ANDROID_JAR" -d "$BUILD_DIR/classes" \
+    "$BUILD_DIR/gen/com/antigravity/geminiwear/R.java" \
     src/main/java/com/antigravity/geminiwear/*.java
 
-echo "==> Converting bytecode to classes.dex with d8..."
-"$D8" --release --min-api 30 --lib "$ANDROID_JAR" --output build/dex build/classes/com/antigravity/geminiwear/*.class
+"$BUILD_TOOLS/d8" --release --min-api 30 --lib "$ANDROID_JAR" \
+    --output "$BUILD_DIR/dex" "$BUILD_DIR/classes/com/antigravity/geminiwear/"*.class
+(
+    cd "$BUILD_DIR/dex"
+    zip -u "$BUILD_DIR/unaligned.apk" ./*.dex
+)
+"$BUILD_TOOLS/zipalign" -f -p 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"
 
-echo "==> Adding classes.dex to APK..."
-cd build/dex
-zip -u ../apk/unaligned.apk classes.dex
-cd "$PROJECT_DIR"
-
-echo "==> Aligning APK with zipalign..."
-"$ZIPALIGN" -f -p 4 build/apk/unaligned.apk build/apk/aligned.apk
-
-echo "==> Creating debug keystore if needed..."
-if [ ! -f keystore/debug.keystore ]; then
-    keytool -genkeypair -v \
+if [[ ! -f keystore/debug.keystore ]]; then
+    echo "==> Creating debug keystore..."
+    keytool -genkeypair \
         -keystore keystore/debug.keystore \
         -alias androiddebugkey \
         -keypass android \
@@ -65,13 +59,14 @@ if [ ! -f keystore/debug.keystore ]; then
         -dname "CN=Android Debug,O=Android,C=US"
 fi
 
-echo "==> Signing APK with apksigner..."
-"$APKSIGNER" sign --ks keystore/debug.keystore \
+echo "==> Signing and verifying APK..."
+"$BUILD_TOOLS/apksigner" sign --ks keystore/debug.keystore \
     --ks-key-alias androiddebugkey \
     --ks-pass pass:android \
     --key-pass pass:android \
-    --out build/apk/GeminiWear.apk \
-    build/apk/aligned.apk
+    --out "$BUILD_DIR/GeminiWear.apk" \
+    "$BUILD_DIR/aligned.apk"
+"$BUILD_TOOLS/apksigner" verify "$BUILD_DIR/GeminiWear.apk"
 
-echo "==> Build successful! Output: $PROJECT_DIR/build/apk/GeminiWear.apk"
-ls -lh build/apk/GeminiWear.apk
+mv "$BUILD_DIR/GeminiWear.apk" "$BUILD_DIR/GeminiWear.apk.idsig" build/apk/
+ls -lh "$PROJECT_DIR/build/apk/GeminiWear.apk"

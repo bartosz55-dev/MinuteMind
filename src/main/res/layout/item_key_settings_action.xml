@@ -1,0 +1,5 @@
+<Button xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/btnErrorKeySettings"
+    style="@style/SettingsChoice"
+    android:text="@string/api_key_settings"
+    android:textColor="#FFD29A" />
